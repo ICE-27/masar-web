@@ -443,21 +443,19 @@ function StepIdentity({ m, locale, app, setApp, onSave, onLater, back }: StepPro
   const I = m.ops.dw.identity;
   const d = app.driver;
   const [idNumber, setIdNumber] = useState(d.idNumber ?? "");
-  const [idIssued, setIdIssued] = useState(d.idIssued ?? "");
   const [idExpiry, setIdExpiry] = useState(d.idExpiry ?? "");
   const [policeIssued, setPoliceIssued] = useState(d.policeIssued ?? "");
   const today = riyadhToday();
   const patch = (): ApplicationPatch => ({
     identity: {
       idNumber: validSaudiId(idNumber) ? idNumber : null,
-      idIssued: idIssued && idIssued <= today ? idIssued : null,
+      idIssued: d.idIssued ?? null,
       idExpiry: idExpiry && idExpiry > today ? idExpiry : null,
       policeIssued: policeIssued && policeIssued >= addDays(today, -365) && policeIssued <= today ? policeIssued : null,
     },
   });
   const { busy, error, submit } = useSubmit(m, async () => {
     if (!validSaudiId(idNumber)) fail(I.idHint);
-    if (!idIssued || idIssued > today) fail(m.errors.fixBelow);
     if (!idExpiry || idExpiry <= today) fail(errorText(m, "document_expired"));
     if (!policeIssued || policeIssued < addDays(today, -365) || policeIssued > today) fail(errorText(m, "police_too_old"));
     for (const k of ["id_front", "police"] as DocKind[]) if (!docOf(app, k)) fail(`${docLabel(m, k)}: ${m.ops.dw.upload.required}`);
@@ -469,10 +467,7 @@ function StepIdentity({ m, locale, app, setApp, onSave, onLater, back }: StepPro
       <Field label={I.idNumber} hint={I.idHint}>
         {(p) => <Input {...p} inputMode="numeric" dir="ltr" className="tracking-widest rtl:text-right" maxLength={10} value={idNumber} onChange={(e) => setIdNumber(toAsciiDigits(e.target.value).replace(/\D/g, "").slice(0, 10))} autoComplete="off" />}
       </Field>
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:gap-5">
-        <Field label={I.idIssued}>
-          {(p) => <Input {...p} type="date" max={today} value={idIssued} onChange={(e) => setIdIssued(e.target.value)} />}
-        </Field>
+      <div className="mt-5 max-w-xs">
         <Field label={I.idExpiry}>
           {(p) => <Input {...p} type="date" min={addDays(today, 1)} value={idExpiry} onChange={(e) => setIdExpiry(e.target.value)} />}
         </Field>
@@ -854,6 +849,13 @@ export function PriceEditor({
   const C = m.ops.common;
   const sar = locale === "ar" ? "ر.س" : "SAR";
   const upd = (i: number, patch: Partial<PriceForm>) => setForms(forms.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  // Children covered by one exclusive car can never be more than its seats
+  useEffect(() => {
+    if (!seats) return;
+    if (forms.some((f) => f.maxChildren && Number(f.maxChildren) > seats)) {
+      setForms(forms.map((f) => (f.maxChildren && Number(f.maxChildren) > seats ? { ...f, maxChildren: String(seats) } : f)));
+    }
+  }, [seats, forms, setForms]);
   return (
     <div className="space-y-4">
       {forms.map((f, i) => {
@@ -880,7 +882,7 @@ export function PriceEditor({
                     <Field label={P.maxChildren}>
                       {(p) => (
                         <Select {...p} value={f.maxChildren} onChange={(e) => upd(i, { maxChildren: e.target.value })}>
-                          {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                          {Array.from({ length: Math.max(1, Math.min(7, seats ?? 7)) }, (_, k) => k + 1).map((n) => (
                             <option key={n} value={n}>{num(n, locale)}</option>
                           ))}
                         </Select>
@@ -1154,7 +1156,7 @@ function StepReview({ m, locale, app, setApp, goTo, back }: Omit<StepProps, "onS
             .join(" · ") || "—"}
         </Row>
         <Row section="payout">{d.iban ? `${d.bankName ?? ""} · ${d.iban.slice(0, 4)} •••• ${d.iban.slice(-4)}` : "—"}</Row>
-        <Row section="hours">{app.hours.length ? `${num(new Set(app.hours.map((h) => h.dow)).size, locale)} ${m.ops.common.days}` : "—"}</Row>
+        <Row section="hours">{app.hours.length ? t(m.ops.common.daysN, { n: num(new Set(app.hours.map((h) => h.dow)).size, locale) }) : "—"}</Row>
       </div>
       <p className="mt-3 text-sm text-muted">{t(R.docsUploaded, { n: num(uploaded, locale), total: num(total, locale) })}</p>
       <div className="mt-6">

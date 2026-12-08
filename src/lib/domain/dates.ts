@@ -141,3 +141,36 @@ export function timeLeft(iso: string | null | undefined, now = Date.now()): { ms
   const clamped = Math.max(0, ms);
   return { ms, h: Math.floor(clamped / 3600000), m: Math.floor((clamped % 3600000) / 60000), s: Math.floor((clamped % 60000) / 1000) };
 }
+
+/** The Riyadh calendar day of a timestamp ("2026-11-20T22:30:00Z" -> "2026-11-21"). */
+export function riyadhDay(ts: string): IsoDate {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(ts)) return ts;
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts.slice(0, 10);
+  return new Date(d.getTime() + 3 * 3600_000).toISOString().slice(0, 10);
+}
+
+/** A timestamp as Riyadh date and time: "21 Nov 2026, 1:30 am" / "٢١ نوفمبر ٢٠٢٦، ١:٣٠ ص". */
+export function formatStamp(ts: string, locale: "ar" | "en", withTime = true): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts;
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-ca-gregory-nu-arab" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    ...(withTime ? { hour: "numeric", minute: "2-digit", hour12: true } : {}),
+    timeZone: "Asia/Riyadh",
+  }).format(d);
+}
+
+/** Clock time of a timestamp in Riyadh: "7:15" / "٧:١٥ ص". */
+export function formatClock(ts: string, locale: "ar" | "en"): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-arab" : "en-GB", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: locale === "ar",
+    timeZone: "Asia/Riyadh",
+  }).format(d);
+}

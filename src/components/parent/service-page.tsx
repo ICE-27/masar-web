@@ -10,14 +10,15 @@ import { MonthCalendar } from "@/components/ops/month-calendar";
 import { Avatar, ErrorNote, LoadingBlocks, Panel, VerifiedBadge, useLoad } from "@/components/ops/bits";
 import { ButtonLink, cn } from "@/components/ui";
 import type { ServiceDetail } from "@/lib/data";
-import { addDays, formatDate, formatTime, riyadhToday, startOfMonth, weekdayNames } from "@/lib/domain/dates";
+import { addDays, formatDate, formatTime, riyadhToday, startOfMonth, weekdayNames, riyadhDay } from "@/lib/domain/dates";
 import { matchService } from "@/lib/domain/match";
 import { formatSar } from "@/lib/domain/money";
-import { defaultOneWay, isExclusive } from "@/lib/domain/pricing";
+import { isExclusive } from "@/lib/domain/pricing";
 import { errorText, num, t } from "@/lib/format";
 import { href, type Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
 import { useQueryParam } from "@/lib/nav";
+import { valueLabel } from "@/components/driver/labels";
 import { savedPickup, type PickupPoint } from "./search";
 
 export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
@@ -69,7 +70,7 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
         </Link>
 
         <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <header className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 sm:p-6">
               <p className="text-sm font-semibold text-brand-600 dark:text-brand-300">{C.kinds[s.kind]}</p>
               <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{s.name}</h1>
@@ -153,11 +154,11 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
 
             <Panel title={S.vehicle}>
               <p className="flex items-center gap-2 font-medium">
-                {v.type === "bus" ? <IconBus /> : <IconCar />} {[v.make, v.model, v.year].filter(Boolean).join(" ")} · {v.color ? `${v.color} · ` : ""}{t(C.seats, { n: num(v.seats ?? 0, locale) })}
+                {v.type === "bus" ? <IconBus /> : <IconCar />} {[v.make, v.model, v.year].filter(Boolean).join(" ")} · {v.color ? `${valueLabel("color", v.color, locale)} · ` : ""}{t(C.seats, { n: num(v.seats ?? 0, locale) })}
               </p>
               <p className="mt-1 text-sm text-muted">{v.type === "car" ? (v.carCategory ? C.carCategories[v.carCategory] : "") : v.busType ? C.busTypes[v.busType] : ""}</p>
               <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-                {(["ac", "seatbelts", "gps", "cameras", "femaleAttendant", "wheelchair"] as const).map((k) => (
+                {(["ac", "seatbelts", "cameras", "femaleAttendant", "wheelchair"] as const).map((k) => (
                   <li key={k} className={cn("flex items-center gap-2 text-sm", !v[k] && "text-muted line-through")}>
                     <IconCheck width={16} height={16} className={v[k] ? "text-brand-500" : "opacity-30"} /> {C.amenities[k]}
                   </li>
@@ -182,12 +183,21 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
                   </p>
                   <p className="text-sm text-muted">
                     {C.genders[d.gender]}
-                    {d.yearsExperience ? ` · ${t(C.yearsExp, { n: num(d.yearsExperience, locale) })}` : ""}
-                    {d.memberSince ? ` · ${t(S.memberSince, { date: formatDate(d.memberSince.slice(0, 10), locale) })}` : ""}
+                    {d.age ? ` · ${t(C.driverAge, { n: num(d.age, locale) })}` : ""}
+                    {d.languages.length ? ` · ${d.languages.join(" · ")}` : ""}
+                    {d.memberSince ? ` · ${t(S.memberSince, { date: formatDate(riyadhDay(d.memberSince), locale) })}` : ""}
                   </p>
-                  {d.languages?.length ? <p className="text-sm text-muted">{t(S.languages, { list: d.languages.map((l) => (m.ops.dw.account.langs as Record<string, string>)[l] ?? l).join(locale === "ar" ? "، " : ", ") })}</p> : null}
                   {d.bio ? <p className="mt-2 text-sm">“{d.bio}”</p> : null}
-                  <p className="mt-2 text-xs font-medium text-accent-700 dark:text-accent-300">{C.newDriver}</p>
+                  {d.rating !== null && d.ratings > 0 ? (
+                    <p className="mt-2 text-sm font-semibold text-amber-700 dark:text-amber-300">
+                      <span aria-hidden>★</span> {num(d.rating, locale)}{" "}
+                      <span className="font-normal text-muted">
+                        {t(S.ratingsCount, { n: num(d.ratings, locale) })}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs font-medium text-accent-700 dark:text-accent-300">{C.newDriver}</p>
+                  )}
                 </div>
               </div>
               <ul className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -197,11 +207,32 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
                   </li>
                 ))}
               </ul>
+
+              {/* What other parents said — asked for by name in two interviews. */}
+              {d.reviews.length ? (
+                <div className="mt-6 border-t border-[var(--line)] pt-5">
+                  <h3 className="text-sm font-semibold">{S.reviewsTitle}</h3>
+                  <ul className="mt-3 space-y-3">
+                    {d.reviews.map((r, i) => (
+                      <li key={i} className="rounded-xl bg-[var(--page-subtle)] p-3">
+                        <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">
+                          <span aria-hidden>{"★".repeat(r.stars)}</span>
+                          <span className="sr-only">{r.stars}</span>
+                          <span className="ms-2 font-normal text-muted">
+                            {formatDate(riyadhDay(r.at), locale)}
+                          </span>
+                        </p>
+                        <p className="mt-1 text-sm">{r.comment}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </Panel>
           </div>
 
           {/* Prices and booking */}
-          <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <aside className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:self-start">
             <Panel title={S.prices}>
               <ul className="space-y-4">
                 {s.pricing
@@ -214,7 +245,6 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
                         <p className="mt-1 text-xl font-bold">
                           <bdi>{sar(p.dailyH + sur)}</bdi> <span className="text-sm font-normal text-muted">{C.perDay} {isExclusive(p.serviceType) ? "" : C.twoTrips}</span>
                         </p>
-                        <p className="text-xs text-muted">{t(S.oneWay, { amount: sar((p.oneWayH ?? defaultOneWay(p.dailyH)) + sur) })}</p>
                         {p.serviceType === "whole_bus" && p.attendantAvailable ? <p className="text-xs text-muted">{t(m.ops.price.attendant, { days: "1", fee: sar(p.attendantFeeH ?? 0) })}</p> : null}
                         {pickup && sur ? <p className="text-xs text-accent-700 dark:text-accent-300">{S.yourPrice}: +{sar(sur)}</p> : null}
                       </li>
@@ -228,7 +258,7 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
                 </p>
               ) : null}
               <p className="mt-3 text-xs text-muted">
-                VAT {num(settings.vatBp / 100, locale)}% · Masar {num(settings.feeBp / 100, locale)}%
+                {t(S.feesLine, { vat: num(settings.vatBp / 100, locale), fee: num(settings.feeBp / 100, locale) })}
               </p>
               <ButtonLink href={status === "signed-in" ? bookHref : `${href(locale, "/login")}?next=${encodeURIComponent(bookHref)}`} size="lg" className="mt-5 w-full">
                 {S.book}

@@ -196,6 +196,12 @@ export interface DriverPublic {
   checks: string[];
   carPhotos: string[];
   completedTrips: number;
+  /** Star average across every rated trip, or null until the first rating. */
+  rating: number | null;
+  ratings: number;
+  age: number | null;
+  /** Most recent parent comments, newest first. No names attached. */
+  reviews: { stars: number; comment: string; tags: string[]; at: string }[];
   vehicle: VehiclePublic;
 }
 
@@ -257,6 +263,8 @@ export interface AppSettings extends PricingSettings {
   cancelNoticeDays: number;
   requestHoldHours: number;
   paymentHoldHours: number;
+  /** Days between booking and the first trip (the driver has a day to answer, then payment). */
+  minLeadDays?: number;
   schoolWeekDays: number;
   holidays: { from: string; to: string; name?: string }[];
   today: string;
@@ -607,6 +615,7 @@ export interface QueueItem {
   docsTotal: number;
   docsApproved: number;
   docsRejected: number;
+  waitingDays?: number | null;
 }
 
 export interface AdminOverview {
@@ -632,6 +641,168 @@ export interface PayoutRun {
   createdAt?: string;
   rows?: { driverId: string; name: string; accountHolder: string | null; bankName: string | null; iban: string | null; amountH: Halalas; status: string }[];
 }
+
+/* ---- Trip day (Milestone 7) ------------------------------------------------ */
+
+export type TripLeg = "outbound" | "return";
+export type TripEventKind = "started" | "near" | "arrived" | "boarded" | "absent" | "at_destination" | "dropped" | "ended";
+
+export interface TripEvent {
+  bookingId: string | null;
+  kind: TripEventKind;
+  plannedMin: number | null;
+  lateMin: number | null;
+  at: string;
+}
+
+export interface TripState {
+  id: string;
+  status: "live" | "done";
+  simulated: boolean;
+  leg: TripLeg;
+  date: string;
+  lat: number | null;
+  lng: number | null;
+  lastSeenAt: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  plannedStartMin: number | null;
+  plannedEndMin: number | null;
+  events: TripEvent[];
+}
+
+export interface TripStop {
+  bookingId: string;
+  code: string;
+  plannedMin: number | null;
+  dateState: DateState;
+  lat: number;
+  lng: number;
+  label: string | null;
+  district: string | null;
+  parentName: string | null;
+  parentPhone: string | null;
+  children: { firstName: string; gender: "boy" | "girl"; age: number | null }[];
+}
+
+export interface TodayLeg {
+  serviceId: string;
+  serviceName: string;
+  leg: TripLeg;
+  date: string;
+  plannedStartMin: number | null;
+  plannedEndMin: number | null;
+  start: { lat: number; lng: number };
+  destination: NameBi & { lat: number | null; lng: number | null };
+  path: [number, number][];
+  stops: TripStop[];
+  vehicleType: "car" | "bus" | null;
+  trip: TripState | null;
+}
+
+export interface DriverToday {
+  date: string;
+  today: string;
+  legs: TodayLeg[];
+  nextDate: string | null;
+}
+
+export interface Punctuality {
+  onTimePct: number | null;
+  avgLateMin: number | null;
+  rating: number | null;
+  ratings: number;
+  log: { date: string; leg: TripLeg; simulated: boolean; kind: TripEventKind; code: string | null; children: string | null; plannedMin: number | null; lateMin: number | null; at: string }[];
+}
+
+export interface TripView {
+  bookingId: string;
+  code: string;
+  status: BookingStatus;
+  legs: Legs;
+  shared: boolean;
+  children: { firstName: string; gender: "boy" | "girl" }[];
+  pickup: { lat: number; lng: number };
+  serviceName: string;
+  path: [number, number][];
+  destination: (NameBi & { lat: number | null; lng: number | null }) | null;
+  schedule: { pickupMin: number | null; arriveMin: number | null; returnDepartMin: number | null; returnEndMin: number | null };
+  driver: {
+    firstNameEn: string;
+    firstNameAr: string;
+    photo: string | null;
+    phone: string | null;
+    vehicle: { type: "car" | "bus"; make: string | null; model: string | null; color: string | null; plateDigits: string | null; plateLetters: string | null } | null;
+  } | null;
+  myStop: TripStop | null;
+  rated: { stars: number; comment: string | null } | null;
+  trip: TripState | null;
+}
+
+export interface AdminParent {
+  id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  phoneVerified: boolean;
+  onboarded: boolean;
+  createdAt: string;
+  children: number;
+  addresses: number;
+  city: string | null;
+  bookings: number;
+  activeBookings: number;
+  paidH: Halalas;
+}
+
+export interface AdminService {
+  id: string;
+  name: string;
+  kind: string;
+  status: "active" | "paused" | "archived";
+  accepts: "boys" | "girls" | "both";
+  createdAt: string;
+  driverId: string;
+  driverStatus: DriverStatus;
+  driverNameEn: string | null;
+  driverNameAr: string | null;
+  vehicleType: "car" | "bus" | null;
+  destination: NameBi | null;
+  seats: number | null;
+  families: number;
+  coverage: number;
+  minDailyH: Halalas | null;
+  rating: number | null;
+  ratings: number;
+}
+
+export interface AdminFeedback {
+  avg: number | null;
+  count: number;
+  rows: { bookingId: string; code: string; date: string; stars: number; tags: string[]; comment: string | null; createdAt: string; parentName: string | null; driverNameEn: string | null; driverNameAr: string | null; serviceName: string | null }[];
+}
+
+export interface AdminActivity {
+  live: { id: string; serviceName: string; leg: TripLeg; simulated: boolean; driverNameEn: string | null; driverNameAr: string | null; startedAt: string; lastSeenAt: string | null; lat: number | null; lng: number | null }[];
+  outbox: { sent: number; waiting: number; failed: number };
+  rows: { at: string; kind: string; ref: string | null; actor: string | null; amountH?: Halalas; method?: string }[];
+}
+
+export type AdminBooking = BookingCard & {
+  paidH: Halalas;
+  refundedH: Halalas;
+  paidAt: string | null;
+  parentName: string | null;
+  parentPhone: string | null;
+  driverName: string | null;
+  driverNameEn: string | null;
+  respondedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  rejectReason: string | null;
+  payments: { method: string; amountH: Halalas; status: "succeeded" | "failed"; createdAt: string; last4: string | null }[];
+  invoices: { id: string; number: string; kind: "invoice" | "credit_note"; totalH: Halalas; issuedAt: string }[];
+};
 
 export type SettingsMap = Record<string, unknown>;
 
@@ -683,9 +854,92 @@ export interface OpsBackend {
   adminDriver(id: string): Promise<DriverApplication>;
   reviewDocument(docId: string, approve: boolean, reason: string): Promise<DriverApplication>;
   decideDriver(id: string, decision: "approve" | "action_needed" | "suspend" | "under_review", note: string): Promise<DriverApplication>;
-  adminBookings(): Promise<BookingCard[]>;
+  adminBookings(): Promise<AdminBooking[]>;
   adminSettings(): Promise<SettingsMap>;
   saveSettings(p: SettingsMap): Promise<SettingsMap>;
   payoutRun(): Promise<PayoutRun>;
   payoutRuns(): Promise<PayoutRun[]>;
+  adminParents(): Promise<AdminParent[]>;
+  adminServices(): Promise<AdminService[]>;
+  setServiceStatus(id: string, status: "active" | "paused", reason?: string): Promise<AdminService[]>;
+  adminFeedback(): Promise<AdminFeedback>;
+  adminActivity(): Promise<AdminActivity>;
+
+  driverToday(date?: string | null): Promise<DriverToday>;
+  startTrip(serviceId: string, date: string, leg: TripLeg, simulated: boolean, simSeconds?: number): Promise<TripState>;
+  postPosition(tripId: string, lat: number, lng: number): Promise<TripState>;
+  markPassenger(tripId: string, bookingId: string, kind: "boarded" | "absent" | "dropped"): Promise<TripState>;
+  endTrip(tripId: string): Promise<TripState>;
+  punctuality(): Promise<Punctuality>;
+  /** Ask the server to send this trip's waiting WhatsApp messages (no-op without Twilio). */
+  sendTripMessages(tripId: string): Promise<{ sent: number; skipped?: string }>;
+  tripLive(bookingId: string): Promise<TripView>;
+  shareTrip(bookingId: string): Promise<{ token: string; expiresAt: string }>;
+  trackShared(token: string): Promise<TripView>;
+  rateTrip(bookingId: string, date: string, stars: number, tags: string[], comment: string): Promise<void>;
+
+  /** Route requests — "seats to fill". Open to visitors as well as parents. */
+  requestRoute(input: RouteRequestInput): Promise<{ id: string; updated: boolean }>;
+  myRouteRequests(): Promise<MyRouteRequest[]>;
+  driverRouteRequests(km?: number): Promise<DriverRouteRequest[]>;
+  driverRouteInterest(requestId: string, note?: string): Promise<void>;
+  adminRouteRequests(): Promise<AdminRouteRequest[]>;
+}
+
+export interface RouteRequestInput {
+  name: string;
+  phone: string;
+  city: string;
+  districtId?: string | null;
+  lat: number;
+  lng: number;
+  destinationId?: string | null;
+  children: number;
+  days: number[];
+  needsFemale?: boolean;
+  note?: string;
+}
+
+export interface MyRouteRequest {
+  id: string;
+  city: string;
+  districtId: string | null;
+  destination: NameBi | null;
+  children: number;
+  days: number[];
+  status: "open" | "matched" | "closed";
+  interested: number;
+  createdAt: string;
+}
+
+export interface DriverRouteRequest {
+  id: string;
+  city: string;
+  district: NameBi | null;
+  destination: NameBi | null;
+  children: number;
+  days: number[];
+  needsFemale: boolean;
+  note: string | null;
+  serviceId: string;
+  serviceName: string;
+  seatsFree: number;
+  distanceKm: number;
+  interested: boolean;
+  createdAt: string;
+}
+
+export interface AdminRouteRequest {
+  id: string;
+  name: string;
+  phone: string;
+  city: string;
+  districtId: string | null;
+  destination: NameBi | null;
+  children: number;
+  days: number[];
+  status: "open" | "matched" | "closed";
+  note: string | null;
+  createdAt: string;
+  interest: { driverId: string; nameEn: string | null; nameAr: string | null; note: string | null; at: string }[];
 }

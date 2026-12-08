@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { LogoMark } from "./logo";
 import type { Locale } from "@/lib/i18n";
 
@@ -10,16 +13,32 @@ export function TripPreview({ locale }: { locale: Locale }) {
 
   const t = {
     live: ar ? "مباشر" : "Live",
+    // A reviewer could not tell whether this map showed a real trip or a
+    // mock-up, so the badge now says so outright.
+    example: ar ? "مثال توضيحي" : "Example, not a real trip",
     driver: ar ? "أبو خالد" : "Abu Khalid",
     vehicle: ar ? "تويوتا كوستر · ٢٢ مقعدًا" : "Toyota Coaster · 22 seats",
     plate: ar ? "ر ن ب ٤٣٢١" : "4321 RNB",
     eta: ar ? "الوصول خلال ٦ دقائق" : "Arriving in 6 min",
+    etas: ar ? ["الوصول خلال ٦ دقائق", "الوصول خلال ٥ دقائق", "عند الباب الآن", "في الطريق إلى المدرسة"] : ["Arriving in 6 min", "Arriving in 5 min", "At your door now", "On the way to school"],
     steps: ar
       ? ["انطلق السائق", "على بُعد ٥ دقائق", "وصل إلى بابك", "ركب سارة"]
       : ["Driver set off", "5 minutes away", "Arrived at your door", "Sara is on board"],
     times: ar ? ["٦:٣٠", "٦:٣٨", "٦:٤٢", "٦:٤٣"] : ["6:30", "6:38", "6:42", "6:43"],
     verified: ar ? "موثّق" : "Verified",
   };
+
+  // Plays the four updates a parent receives, one after another
+  const [step, setStep] = useState(3);
+  const [anim, setAnim] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    setAnim(true);
+    setStep(0);
+    const id = setInterval(() => setStep((x) => (x + 1) % 5), 2200);
+    return () => clearInterval(id);
+  }, []);
+  const shown = Math.min(step, 3);
 
   return (
     <div className="relative mx-auto w-full max-w-sm">
@@ -54,6 +73,9 @@ export function TripPreview({ locale }: { locale: Locale }) {
             <circle cx="266" cy="36" r="7" fill="var(--color-accent-400)" />
             {/* vehicle */}
             <g>
+              {anim ? (
+                <animateMotion dur="11s" repeatCount="indefinite" path="M-100 52 C -50 52, -48 4, 0 0 S 70 -18, 126 -52" keyPoints="0;0.42;0.42;1;1" keyTimes="0;0.38;0.6;0.8;1" calcMode="linear" />
+              ) : null}
               <circle
                 cx="140"
                 cy="88"
@@ -72,8 +94,11 @@ export function TripPreview({ locale }: { locale: Locale }) {
             <span className="h-1.5 w-1.5 rounded-full bg-brand-500 animate-[pulse-live_2s_ease-in-out_infinite]" />
             {t.live}
           </div>
+          <div className="absolute top-3 rounded-full bg-amber-500/95 px-2.5 py-1 text-[0.65rem] font-semibold text-white shadow-sm ltr:right-3 rtl:left-3">
+            {t.example}
+          </div>
           <div className="absolute bottom-3 rounded-full bg-[var(--card)]/95 px-3 py-1 text-[0.68rem] font-medium shadow-sm ltr:right-3 rtl:left-3">
-            {t.eta}
+            {t.etas[shown]}
           </div>
         </div>
 
@@ -112,8 +137,8 @@ export function TripPreview({ locale }: { locale: Locale }) {
         {/* timeline */}
         <ol className="space-y-0 p-4">
           {t.steps.map((step, i) => {
-            const done = i < 3;
-            const current = i === 3;
+            const done = i < shown;
+            const current = i === shown;
             return (
               <li key={step} className="flex gap-3">
                 <div className="flex flex-col items-center">

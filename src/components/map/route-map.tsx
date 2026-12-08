@@ -25,7 +25,7 @@ export interface MapMarker {
   id: string;
   lat: number;
   lng: number;
-  kind: "start" | "stop" | "dest" | "home" | "pin";
+  kind: "start" | "stop" | "dest" | "home" | "pin" | "car" | "bus";
   label?: string;
   n?: number;
   draggable?: boolean;
@@ -42,7 +42,21 @@ export interface MapCircle {
   onClick?: () => void;
 }
 
+function vehicleIcon(kind: "car" | "bus") {
+  const glyph =
+    kind === "bus"
+      ? `<path d="M7 5h10a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2v1.5a1 1 0 0 1-2 0V18H8v1.5a1 1 0 0 1-2 0V18a2 2 0 0 1-2-2V8a3 3 0 0 1 3-3Zm-1 4v4h12V9H6Zm1.5 6.2a1.2 1.2 0 1 0 0 .1Zm9 0a1.2 1.2 0 1 0 0 .1Z" fill="#fff"/>`
+      : `<path d="M7.2 6h9.6a2 2 0 0 1 1.9 1.4L20 11v6a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H7v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-6l1.3-3.6A2 2 0 0 1 7.2 6Zm.1 2-1 3h11.4l-1-3H7.3ZM7 13.2a1.2 1.2 0 1 0 0 .1Zm10 0a1.2 1.2 0 1 0 0 .1Z" fill="#fff"/>`;
+  return L.divIcon({
+    className: "masar-pin masar-vehicle",
+    html: `<span style="position:relative;display:block;width:44px;height:44px"><span class="masar-pulse"></span><svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true" style="position:relative"><circle cx="12" cy="12" r="11" fill="#00704d" stroke="#fff" stroke-width="1.6"/>${glyph}</svg></span>`,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+  });
+}
+
 function icon(kind: MapMarker["kind"], n?: number) {
+  if (kind === "car" || kind === "bus") return vehicleIcon(kind);
   const html =
     kind === "dest"
       ? `<svg viewBox="0 0 64 80" width="38" height="48" aria-hidden="true"><path d="M32 3C20.4 3 11 12.4 11 24c0 14.9 18.1 34.3 18.9 35.1a2.9 2.9 0 0 0 4.2 0C34.9 58.3 53 38.9 53 24 53 12.4 43.6 3 32 3Z" fill="#00704d" stroke="#fff" stroke-width="2.5"/><circle cx="32" cy="24" r="9" fill="#f0b94f"/></svg>`
@@ -83,8 +97,18 @@ function FlyTo({ focus }: { focus?: { lat: number; lng: number; key: number } | 
     last.current = focus.key;
     map.flyTo([focus.lat, focus.lng], Math.max(map.getZoom(), 16), { duration: 0.8 });
   }, [focus, map]);
-  // Stop any animation when the map goes away (Leaflet would otherwise touch removed panes)
-  useEffect(() => () => void map.stop(), [map]);
+  // Cancel a running fly animation when the map goes away. Only the animation
+  // frame is cancelled: map.stop() would reset the view and touch removed panes.
+  useEffect(
+    () => () => {
+      try {
+        (map as unknown as { _stop?: () => void })._stop?.();
+      } catch {
+        /* map already removed */
+      }
+    },
+    [map],
+  );
   return null;
 }
 

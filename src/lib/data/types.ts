@@ -169,6 +169,10 @@ export interface Backend extends OpsBackend {
   onAuthChange(callback: () => void): () => void;
   signUp(input: SignUpInput): Promise<{ needsEmailConfirmation: boolean }>;
   signIn(email: string, password: string): Promise<void>;
+  /** Email a password-reset link that opens redirectTo signed in. */
+  requestPasswordReset(email: string, redirectTo: string): Promise<void>;
+  /** Set a new password for the signed-in user (after following the reset link). */
+  setNewPassword(password: string): Promise<void>;
   signOut(): Promise<void>;
 
   getProfile(): Promise<Profile | null>;

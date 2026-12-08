@@ -67,8 +67,10 @@
 :root {
   --page: #ffffff;
   --page-subtle: #f7faf9;
-  --ink: #0f172a;
-  --ink-muted: #475569;
+  --ink: #0b1220;
+  /* Darkened from #475569: the expert and one parent both found the small
+     grey text hard to read. This clears 7:1 against white. */
+  --ink-muted: #3f4c5f;
   --line: #e2e8f0;
   --card: #ffffff;
 }
@@ -76,8 +78,8 @@
 .dark {
   --page: #0a1410;
   --page-subtle: #0f1d18;
-  --ink: #e9f1ee;
-  --ink-muted: #9fb3ab;
+  --ink: #f1f7f5;
+  --ink-muted: #bccfc8;
   --line: #1e3029;
   --card: #0f1d18;
   color-scheme: dark;
@@ -96,6 +98,9 @@
     background-color: var(--page);
     color: var(--ink);
     font-family: var(--font-sans);
+    /* One step up from the browser default: a parent and the expert both
+       asked for larger body text. Everything sized in rem follows. */
+    font-size: 1.0625rem;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
@@ -104,6 +109,30 @@
     font-family: var(--font-arabic);
     /* Arabic reads better with a touch more line height */
     line-height: 1.85;
+    /* A reviewer saw Arabic letters clipped at the top and bottom of their
+       line box. Arabic ascenders and marks need the extra room, and the
+       lighter weight stops the heavy strokes from closing up. */
+    font-size: 1.09375rem;
+  }
+
+  /* Heavy bold on Arabic closes the counters of ـه ـم ـع and clips marks.
+     Cap the weight and let the glyphs breathe. */
+  html[lang="ar"] strong,
+  html[lang="ar"] b,
+  html[lang="ar"] h1,
+  html[lang="ar"] h2,
+  html[lang="ar"] h3,
+  html[lang="ar"] h4,
+  html[lang="ar"] .font-bold,
+  html[lang="ar"] .font-semibold {
+    font-weight: 600;
+  }
+
+  html[lang="ar"] h1,
+  html[lang="ar"] h2,
+  html[lang="ar"] h3 {
+    line-height: 1.5;
+    padding-block: 0.08em;
   }
 
   /* Visible, brand-coloured focus ring everywhere — WCAG 2.4.7 */
@@ -268,4 +297,30 @@
   .no-print { display: none !important; }
   body { background: #fff !important; color: #000 !important; }
   .print-sheet { box-shadow: none !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
+}
+
+/* Live vehicle marker */
+.masar-vehicle {
+  transition: transform 1.2s linear;
+  z-index: 800 !important;
+}
+.masar-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgb(0 151 103 / 0.35);
+  animation: masar-pulse 1.8s ease-out infinite;
+}
+@keyframes masar-pulse {
+  from { transform: scale(0.8); opacity: 0.9; }
+  to { transform: scale(2); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .masar-vehicle { transition: none; }
+  .masar-pulse { animation: none; }
+}
+
+/* Grid columns never grow past the screen because of a wide child */
+[class*="grid-cols-["] > * {
+  min-width: 0;
 }

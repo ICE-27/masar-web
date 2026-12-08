@@ -10,6 +10,7 @@ import { Avatar, EmptyState, ErrorNote, LoadingBlocks, Tabs, VerifiedBadge, useL
 import { ButtonLink, cn } from "@/components/ui";
 import type { Address, Child, SearchData, ServiceRecord } from "@/lib/data";
 import { formatTime, weekdayNames } from "@/lib/domain/dates";
+import { resolveDistrict, type District } from "@/lib/domain/geo";
 import { matchService, type MatchResult } from "@/lib/domain/match";
 import { formatSar } from "@/lib/domain/money";
 import { isExclusive } from "@/lib/domain/pricing";
@@ -17,6 +18,7 @@ import { num, t } from "@/lib/format";
 import { detectLocation, GeoError, osmGeocoder, type LatLng, type PlaceResult } from "@/lib/geo";
 import { href, type Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
+import { useQueryParam } from "@/lib/nav";
 import { ageFrom } from "@/lib/validation";
 
 export interface PickupPoint extends LatLng {
@@ -52,9 +54,14 @@ type Filters = {
 
 const NO_FILTERS: Filters = { type: "any", vehicle: "any", gender: "any", attendant: "any", maxPrice: "", days: [], ac: false, cameras: false, seatbelts: false, maxJourney: "", destination: "" };
 
-/** Finding a ride needs an account: visitors first choose parent or driver. */
+/** Visitors choose parent, driver, or a look around as a guest (booking still needs an account). */
 export function SearchPage({ locale, m }: { locale: Locale; m: AppMessages }) {
   const { status } = useAuth();
+  const guestParam = useQueryParam("guest");
+  const [guest, setGuest] = useState(false);
+  useEffect(() => {
+    if (guestParam === "1") setGuest(true);
+  }, [guestParam]);
   if (status === "loading") {
     return (
       <div className="container-page max-w-3xl py-10">
@@ -62,11 +69,11 @@ export function SearchPage({ locale, m }: { locale: Locale; m: AppMessages }) {
       </div>
     );
   }
-  if (status !== "signed-in") return <RoleGate locale={locale} m={m} />;
+  if (status !== "signed-in" && !guest) return <RoleGate locale={locale} m={m} onGuest={() => setGuest(true)} />;
   return <SearchInner locale={locale} m={m} />;
 }
 
-function RoleGate({ locale, m }: { locale: Locale; m: AppMessages }) {
+function RoleGate({ locale, m, onGuest }: { locale: Locale; m: AppMessages; onGuest: () => void }) {
   const G = m.ops.gate;
   const next = encodeURIComponent(href(locale, "/search"));
   const cards = [
@@ -107,6 +114,12 @@ function RoleGate({ locale, m }: { locale: Locale; m: AppMessages }) {
             </li>
           ))}
         </ul>
+        <div className="mt-6 text-center">
+          <button type="button" onClick={onGuest} className="min-h-11 rounded-full px-5 text-sm font-semibold text-brand-700 underline underline-offset-4 hover:text-brand-800 dark:text-brand-300">
+            {G.guest}
+          </button>
+          <p className="mt-1 text-xs text-muted">{G.guestNote}</p>
+        </div>
       </div>
     </div>
   );
@@ -166,6 +179,29 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
     return [...seen.values()];
   }, [data.data]);
 
+  const [destQuery, setDestQuery] = useState("");
+
+  /** Loose match: every word the parent typed has to appear somewhere in the
+   *  Arabic name, the English name or the city. Arabic is folded so that
+   *  أ إ آ all match ا and the tail ة matches ه, which is how people type. */
+  const shownDestinations = useMemo(() => {
+    const fold = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/[ً-ْـ]/g, "")
+        .replace(/[أإآٱ]/g, "ا")
+        .replace(/ى/g, "ي")
+        .replace(/ة/g, "ه")
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
+    const words = fold(destQuery).split(" ").filter(Boolean);
+    if (!words.length) return destinations;
+    return destinations.filter((d) => {
+      const hay = fold(`${d.nameAr} ${d.nameEn} ${d.city}`);
+      return words.every((w) => hay.includes(w));
+    });
+  }, [destinations, destQuery]);
+
   const all = [...results.match, ...results.near];
   const activeFilters = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
 
@@ -178,7 +214,7 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
         <div className="mt-6 grid gap-6 lg:grid-cols-[22rem_1fr]">
           {/* Controls */}
           <aside className="space-y-4">
-            <PickupPicker m={m} locale={locale} value={pickup} onChange={setPickup} addresses={addrs.data ?? []} />
+            <PickupPicker m={m} locale={locale} value={pickup} onChange={setPickup} addresses={addrs.data ?? []} districts={data.data?.districts} />
             {isParent && (kids.data ?? []).length ? (
               <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
                 <h2 className="mb-2 text-sm font-semibold">{S.forChildren}</h2>
@@ -201,16 +237,35 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
               </section>
             ) : null}
             <section className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
+              {/* A mother searched her daughter's school by its full name and
+                  found nothing. Any word, in either language, now matches. */}
+              <Field label={S.destinationFind}>
+                {(p) => (
+                  <input
+                    {...p}
+                    type="search"
+                    value={destQuery}
+                    onChange={(e) => setDestQuery(e.target.value)}
+                    placeholder={S.destinationFindHint}
+                    className="h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--page)] px-3 text-sm"
+                  />
+                )}
+              </Field>
               <Field label={S.destination}>
                 {(p) => (
                   <Select {...p} value={filters.destination} onChange={(e) => setFilters((f) => ({ ...f, destination: e.target.value }))}>
                     <option value="">{S.anyDestination}</option>
-                    {destinations.map((d) => (
-                      <option key={d.id} value={d.id}>{locale === "ar" ? d.nameAr : d.nameEn}</option>
+                    {shownDestinations.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {(locale === "ar" ? d.nameAr : d.nameEn) + " · " + d.city}
+                      </option>
                     ))}
                   </Select>
                 )}
               </Field>
+              {destQuery.trim() && !shownDestinations.length ? (
+                <p className="mt-2 text-sm text-muted">{S.destinationNone}</p>
+              ) : null}
               <div className="mt-3 flex items-center justify-between">
                 <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} className="min-h-10 text-sm font-semibold text-brand-600 dark:text-brand-300">
                   {S.filters} {activeFilters ? "•" : ""}
@@ -249,7 +304,26 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
                     label: r.s.name,
                     onClick: () => setSelected(r.s.id),
                   }))}
-                  markers={[{ id: "home", lat: pickup.lat, lng: pickup.lng, kind: "home", label: pickup.label }]}
+                  markers={[
+                    { id: "home", lat: pickup.lat, lng: pickup.lng, kind: "home" as const, label: pickup.label },
+                    // Parents asked to see the destination on the map too, not
+                    // only their own pin: the same pickup-and-destination view
+                    // the drivers get when they draw a service.
+                    ...Array.from(
+                      new Map(
+                        all
+                          .map((r) => r.s.destination)
+                          .filter((d): d is typeof d & { lat: number; lng: number } => d.lat !== null && d.lng !== null)
+                          .map((d) => [d.id, d] as const),
+                      ).values(),
+                    ).map((d) => ({
+                      id: `dest-${d.id}`,
+                      lat: d.lat,
+                      lng: d.lng,
+                      kind: "dest" as const,
+                      label: locale === "ar" ? d.nameAr : d.nameEn,
+                    })),
+                  ]}
                   fitKey={`${pickup.lat}-${all.length}`}
                   label={S.map}
                   dark={dark}
@@ -363,12 +437,32 @@ function ResultCard({ r, m, locale, pickup }: { r: Ranked; m: AppMessages; local
             <h3 className="text-lg font-bold">{name}</h3>
             {d.verified ? <VerifiedBadge m={m} /> : null}
             <span className="text-xs text-muted">{C.genders[d.gender]}</span>
-            <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[0.7rem] font-semibold text-accent-700 dark:bg-accent-700/20 dark:text-accent-200">{C.newDriver}</span>
+            {d.rating !== null && d.ratings > 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[0.7rem] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+                <span aria-hidden>★</span>
+                {num(d.rating, locale)}
+                <span className="font-normal">({num(d.ratings, locale)})</span>
+              </span>
+            ) : (
+              <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[0.7rem] font-semibold text-accent-700 dark:bg-accent-700/20 dark:text-accent-200">{C.newDriver}</span>
+            )}
           </div>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
             {v.type === "bus" ? <IconBus width={16} height={16} /> : <IconCar width={16} height={16} />}
             {[v.make, v.model, v.year].filter(Boolean).join(" ")} · {t(C.seats, { n: num(v.seats ?? 0, locale) })}
           </p>
+          {/* Parents asked to see the driver's age and the languages they
+              speak before choosing. */}
+          {d.age || d.languages.length ? (
+            <p className="mt-1 text-sm text-muted">
+              {[
+                d.age ? t(C.driverAge, { n: num(d.age, locale) }) : null,
+                d.languages.length ? d.languages.join(" · ") : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : null}
           <p className="mt-1 text-sm font-medium">{s.name}</p>
           <p className="text-sm text-muted">
             {locale === "ar" ? s.destination.nameAr : s.destination.nameEn}
@@ -467,7 +561,10 @@ function FilterPanel({ m, locale, value: f, onChange }: { m: AppMessages; locale
   );
 }
 
-export function PickupPicker({ m, locale, value, onChange, addresses }: { m: AppMessages; locale: Locale; value: PickupPoint | null; onChange: (p: PickupPoint) => void; addresses: Address[] }) {
+export function PickupPicker({ m, locale, value, onChange, addresses, districts }: { m: AppMessages; locale: Locale; value: PickupPoint | null; onChange: (p: PickupPoint) => void; addresses: Address[]; districts?: District[] }) {
+  // Show the neighbourhood Masar prices by (the same rule the booking uses), not the raw map name
+  const resolved = value && districts?.length ? resolveDistrict(districts, value, value.districtName) : null;
+  const shownDistrict = resolved ? (locale === "ar" ? resolved.nameAr : resolved.nameEn) : value?.districtName;
   const S = m.ops.search;
   const [q, setQ] = useState("");
   const [results, setResults] = useState<PlaceResult[]>([]);
@@ -513,7 +610,7 @@ export function PickupPicker({ m, locale, value, onChange, addresses }: { m: App
       {value ? (
         <p className="mb-3 flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-sm font-medium text-brand-800 dark:bg-brand-900/30 dark:text-brand-100">
           <IconPin width={16} height={16} /> {value.label}
-          {value.districtName ? <span className="font-normal text-muted">· {value.districtName}</span> : null}
+          {shownDistrict ? <span className="font-normal text-muted">· {shownDistrict}</span> : null}
         </p>
       ) : null}
       {addresses.length ? (

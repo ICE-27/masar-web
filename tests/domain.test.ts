@@ -215,3 +215,40 @@ describe("plates, IBANs and cards", () => {
     expect(expiryInFuture({ month: 1, year: 2020 })).toBe(false);
   });
 });
+
+describe("Arabic plural templates", () => {
+  const T = "{n:مقعد واحد|مقعدان|# مقاعد|# مقعدًا|# مقعد}";
+  it("picks the right form", async () => {
+    const { t, num } = await import("../src/lib/format");
+    expect(t(T, { n: num(1, "ar") })).toBe("مقعد واحد");
+    expect(t(T, { n: num(2, "ar") })).toBe("مقعدان");
+    expect(t(T, { n: num(3, "ar") })).toBe("٣ مقاعد");
+    expect(t(T, { n: num(10, "ar") })).toBe("١٠ مقاعد");
+    expect(t(T, { n: num(11, "ar") })).toBe("١١ مقعدًا");
+    expect(t(T, { n: num(22, "ar") })).toBe("٢٢ مقعدًا");
+    expect(t(T, { n: num(100, "ar") })).toBe("١٠٠ مقعد");
+    expect(t("{n} days", { n: 4 })).toBe("4 days");
+    expect(t("{x}", {})).toBe("{x}");
+  });
+});
+
+describe("trip simulation route", () => {
+  it("passes exactly through every door and ends at the destination", async () => {
+    const { buildSimRoute } = await import("../src/lib/domain/trip-sim");
+    const path: [number, number][] = [
+      [26.3, 50.1],
+      [26.31, 50.11],
+      [26.32, 50.12],
+      [26.33, 50.13],
+    ];
+    const route = buildSimRoute(path, [
+      { lat: 26.3, lng: 50.1, kind: "start" },
+      { lat: 26.311, lng: 50.112, kind: "stop", ref: "a" },
+      { lat: 26.33, lng: 50.13, kind: "dest" },
+    ]);
+    expect(route[0].at?.kind).toBe("start");
+    expect(route.filter((p) => p.at?.kind === "stop").map((p) => p.at?.ref)).toEqual(["a"]);
+    expect(route[route.length - 1].at?.kind).toBe("dest");
+    expect(route.length).toBeGreaterThan(10);
+  });
+});

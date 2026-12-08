@@ -3,36 +3,45 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Alert, Field, Input, Select, SubmitButton, Textarea } from "@/components/form";
-import { IconBus, IconCalendar, IconCar, IconChart, IconCheck, IconChevron, IconDownload, IconMoney, IconSettings, IconUsers, IconX } from "@/components/icons";
+import { IconBus, IconCalendar, IconCar, IconChart, IconCheck, IconChevron, IconClock, IconDownload, IconMoney, IconRoute, IconSettings, IconStar, IconUser, IconUsers, IconX } from "@/components/icons";
 import { AreaShell, type AreaNavItem } from "@/components/ops/area-shell";
 import { EmptyState, ErrorNote, KeyRow, LoadingBlocks, PageTitle, Panel, PlatePreview, Sar, Stat, StatusBadge, Switch, Tabs, useLoad } from "@/components/ops/bits";
 import { cn } from "@/components/ui";
-import type { AdminOverview, DocKind, DriverApplication, DriverDoc, PayoutRun, QueueItem, SettingsMap } from "@/lib/data";
-import { formatDate } from "@/lib/domain/dates";
+import type { AdminActivity, AdminBooking, AdminFeedback, AdminOverview, AdminParent, AdminService, BookingStatus, DocKind, DriverApplication, DriverDoc, PayoutRun, QueueItem, SettingsMap } from "@/lib/data";
+import { formatClock, formatDate, formatMonth, formatStamp, riyadhDay } from "@/lib/domain/dates";
 import { formatSar } from "@/lib/domain/money";
 import { errorText, num, t } from "@/lib/format";
 import { href, type Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
 import { useQueryParam, useNavigate } from "@/lib/nav";
 import { formatSaudiMobile } from "@/lib/validation";
-import { docLabel } from "@/components/driver/labels";
+import { docLabel, valueLabel } from "@/components/driver/labels";
 
-export type AdminSection = "overview" | "drivers" | "bookings" | "payouts" | "settings";
+export type AdminSection = "overview" | "drivers" | "bookings" | "parents" | "services" | "feedback" | "activity" | "payouts" | "settings";
 
 export function AdminArea({ locale, m, section }: { locale: Locale; m: AppMessages; section: AdminSection }) {
   const N = m.ops.admin.nav;
+  const N2 = m.ops.adm2.nav;
   const items: AreaNavItem[] = [
     { key: "overview", path: "/admin", label: N.overview, icon: (p) => <IconChart {...p} /> },
     { key: "drivers", path: "/admin/drivers", label: N.drivers, icon: (p) => <IconUsers {...p} /> },
     { key: "bookings", path: "/admin/bookings", label: N.bookings, icon: (p) => <IconCalendar {...p} /> },
-    { key: "payouts", path: "/admin/payouts", label: N.payouts, icon: (p) => <IconMoney {...p} /> },
-    { key: "settings", path: "/admin/settings", label: N.settings, icon: (p) => <IconSettings {...p} /> },
+    { key: "parents", path: "/admin/parents", label: N2.parents, icon: (p) => <IconUser {...p} />, mobile: false },
+    { key: "services", path: "/admin/services", label: N2.services, icon: (p) => <IconRoute {...p} />, mobile: false },
+    { key: "feedback", path: "/admin/feedback", label: N2.feedback, icon: (p) => <IconStar {...p} />, mobile: false },
+    { key: "activity", path: "/admin/activity", label: N2.activity, icon: (p) => <IconClock {...p} /> },
+    { key: "payouts", path: "/admin/payouts", label: N.payouts, icon: (p) => <IconMoney {...p} />, mobile: false },
+    { key: "settings", path: "/admin/settings", label: N.settings, icon: (p) => <IconSettings {...p} />, mobile: false },
   ];
   return (
     <AreaShell locale={locale} m={m} items={items} active={section} roles={["admin"]} label={m.ops.admin.title} here={items.find((i) => i.key === section)!.path} wide>
       {section === "overview" ? <Overview m={m} locale={locale} /> : null}
       {section === "drivers" ? <Drivers m={m} locale={locale} /> : null}
       {section === "bookings" ? <Bookings m={m} locale={locale} /> : null}
+      {section === "parents" ? <Parents m={m} locale={locale} /> : null}
+      {section === "services" ? <Services m={m} locale={locale} /> : null}
+      {section === "feedback" ? <Feedback m={m} locale={locale} /> : null}
+      {section === "activity" ? <Activity m={m} locale={locale} /> : null}
       {section === "payouts" ? <Payouts m={m} locale={locale} /> : null}
       {section === "settings" ? <Settings m={m} locale={locale} /> : null}
     </AreaShell>
@@ -67,7 +76,7 @@ function Overview({ m, locale }: { m: AppMessages; locale: Locale }) {
               {d.byMonth.map((x) => (
                 <li key={x.month}>
                   <div className="flex justify-between text-sm">
-                    <span>{x.month}</span>
+                    <span>{formatMonth(`${x.month}-01`, locale)}</span>
                     <span className="text-muted"><Sar h={x.gmvH} locale={locale} /> · {A.commission}: <Sar h={x.feeH} locale={locale} /></span>
                   </div>
                   <div className="mt-1 h-3 overflow-hidden rounded-full bg-[var(--page-subtle)]">
@@ -157,7 +166,7 @@ function Drivers({ m, locale }: { m: AppMessages; locale: Locale }) {
                 <tr key={r.id}>
                   <td className="px-4 py-3">
                     <p className="font-medium">{locale === "ar" ? r.nameAr || r.nameEn : r.nameEn || r.nameAr}</p>
-                    <p className="text-xs text-muted">{r.gender ? m.ops.common.genders[r.gender] : ""} · {r.city}</p>
+                    <p className="text-xs text-muted">{r.gender ? m.ops.common.genders[r.gender] : ""} · {valueLabel("city", r.city, locale)}</p>
                   </td>
                   <td className="px-4 py-3">
                     <span className="inline-flex items-center gap-1.5">{r.vehicleType === "bus" ? <IconBus width={16} height={16} /> : <IconCar width={16} height={16} />} {r.vehicle}</span>
@@ -168,7 +177,12 @@ function Drivers({ m, locale }: { m: AppMessages; locale: Locale }) {
                   </td>
                   <td className="px-4 py-3">
                     <StatusBadge status={r.status} label={m.ops.common.driverStatus[r.status]} />
-                    <p className="mt-1 text-xs text-muted">{r.submittedAt ? formatDate(r.submittedAt.slice(0, 10), locale) : ""}</p>
+                    <p className="mt-1 text-xs text-muted">{r.submittedAt ? formatStamp(r.submittedAt, locale) : ""}</p>
+                    {r.waitingDays != null ? (
+                      <p className={cn("text-xs font-semibold", r.waitingDays >= 3 ? "text-red-600" : r.waitingDays >= 1 ? "text-accent-700 dark:text-accent-300" : "text-muted")}>
+                        {r.waitingDays === 0 ? m.ops.adm2.waitingToday : t(m.ops.adm2.waiting, { n: num(r.waitingDays, locale) })}
+                      </p>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-end">
                     <button type="button" onClick={() => setId(r.id)} className="min-h-10 rounded-full border border-[var(--line)] px-4 font-medium hover:border-brand-400">
@@ -224,8 +238,8 @@ function DriverReview({ m, locale, id, onBack }: { m: AppMessages; locale: Local
             <dl className="divide-y divide-[var(--line)] text-sm">
               <KeyRow label={m.ops.dw.account.gender}>{d.gender ? m.ops.common.genders[d.gender] : "—"}</KeyRow>
               <KeyRow label={m.ops.dw.account.dob}>{d.dateOfBirth ? formatDate(d.dateOfBirth, locale) : "—"}</KeyRow>
-              <KeyRow label={m.ops.dw.account.nationality}>{d.nationality ?? "—"}</KeyRow>
-              <KeyRow label={m.ops.dw.account.city}>{d.city ?? "—"}</KeyRow>
+              <KeyRow label={m.ops.dw.account.nationality}>{valueLabel("nationality", d.nationality, locale) || "—"}</KeyRow>
+              <KeyRow label={m.ops.dw.account.city}>{valueLabel("city", d.city, locale) || "—"}</KeyRow>
               <KeyRow label={m.ops.dw.identity.idNumber}><bdi dir="ltr">{d.idNumber}</bdi></KeyRow>
               <KeyRow label={m.ops.dw.identity.idExpiry}>{d.idExpiry ? formatDate(d.idExpiry, locale) : "—"}</KeyRow>
               <KeyRow label={m.ops.dw.identity.policeIssued}>{d.policeIssued ? formatDate(d.policeIssued, locale) : "—"}</KeyRow>
@@ -239,7 +253,7 @@ function DriverReview({ m, locale, id, onBack }: { m: AppMessages; locale: Local
           </Panel>
           {v ? (
             <Panel title={m.ops.dw.steps.vehicle}>
-              <p className="flex items-center gap-2 font-medium">{v.type === "bus" ? <IconBus /> : <IconCar />} {[v.make, v.model, v.year, v.color].filter(Boolean).join(" · ")}</p>
+              <p className="flex items-center gap-2 font-medium">{v.type === "bus" ? <IconBus /> : <IconCar />} {[v.make, v.model, v.year ? num(v.year, locale).replace(/[٬,]/g, "") : null, valueLabel("color", v.color, locale)].filter(Boolean).join(" · ")}</p>
               <p className="mt-1 text-sm text-muted">{t(m.ops.common.seats, { n: num(v.seats ?? 0, locale) })}</p>
               {v.plateDigits ? <div className="mt-3"><PlatePreview digits={v.plateDigits} letters={v.plateLetters ?? ""} /></div> : null}
             </Panel>
@@ -261,7 +275,7 @@ function DriverReview({ m, locale, id, onBack }: { m: AppMessages; locale: Local
           <h2 className="mb-3 font-semibold">{A.documents}</h2>
           <ul className="grid gap-4 md:grid-cols-2">
             {a.requiredDocs.map((k) => (
-              <DocReview key={k} m={m} kind={k} doc={docs.get(k)} onChange={(x) => app.setData(x)} />
+              <DocReview key={k} m={m} locale={locale} kind={k} doc={docs.get(k)} onChange={(x) => app.setData(x)} />
             ))}
           </ul>
         </div>
@@ -270,7 +284,8 @@ function DriverReview({ m, locale, id, onBack }: { m: AppMessages; locale: Local
   );
 }
 
-function DocReview({ m, kind, doc, onChange }: { m: AppMessages; kind: DocKind; doc: DriverDoc | undefined; onChange: (a: DriverApplication) => void }) {
+function DocReview({ m, locale, kind, doc, onChange }: { m: AppMessages; locale: Locale; kind: DocKind; doc: DriverDoc | undefined; onChange: (a: DriverApplication) => void }) {
+  const [zoom, setZoom] = useState(false);
   const A = m.ops.admin;
   const { backend } = useAuth();
   const [url, setUrl] = useState<string | null>(null);
@@ -297,16 +312,16 @@ function DocReview({ m, kind, doc, onChange }: { m: AppMessages; kind: DocKind; 
           pdf ? (
             <a href={url} target="_blank" rel="noreferrer" className="text-sm font-semibold text-brand-600 underline">{A.pdf}</a>
           ) : (
-            <a href={url} target="_blank" rel="noreferrer" aria-label={A.openFile} className="h-full w-full">
+            <button type="button" onClick={() => setZoom(true)} aria-label={`${m.ops.adm2.zoom}: ${docLabel(m, kind)}`} className="h-full w-full cursor-zoom-in">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={url} alt={docLabel(m, kind)} className="h-full w-full object-contain" />
-            </a>
+            </button>
           )
         ) : null}
       </div>
       {doc ? (
         <div className="space-y-2 px-4 py-3">
-          {doc.expiry ? <p className="text-xs text-muted">{m.ops.dw.vehicle.expiry}: {doc.expiry}</p> : null}
+          {doc.expiry ? <p className="text-xs text-muted">{m.ops.dw.vehicle.expiry}: {formatDate(doc.expiry, locale)}</p> : null}
           {doc.status === "rejected" && doc.rejectReason ? <p className="text-xs text-red-600">{doc.rejectReason}</p> : null}
           {rejecting ? (
             <div className="space-y-2">
@@ -358,7 +373,34 @@ function DocReview({ m, kind, doc, onChange }: { m: AppMessages; kind: DocKind; 
           )}
         </div>
       ) : null}
+      {zoom && url ? <Lightbox m={m} url={url} alt={docLabel(m, kind)} onClose={() => setZoom(false)} /> : null}
     </li>
+  );
+}
+
+function Lightbox({ m, url, alt, onClose }: { m: AppMessages; url: string; alt: string; onClose: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", esc);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", esc);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={alt} className="fixed inset-0 z-[1000] flex flex-col bg-black/90 p-3 sm:p-6" onClick={onClose}>
+      <div className="flex items-center justify-between gap-3 text-white">
+        <p className="font-semibold">{alt}</p>
+        <div className="flex gap-2">
+          <a href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="min-h-10 rounded-full border border-white/40 px-4 py-2 text-sm">{m.ops.admin.openFile}</a>
+          <button type="button" onClick={onClose} aria-label={m.ops.adm2.close} className="grid h-10 w-10 place-items-center rounded-full bg-white/15"><IconX /></button>
+        </div>
+      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={alt} onClick={(e) => e.stopPropagation()} className="mx-auto mt-3 min-h-0 w-auto max-w-full flex-1 object-contain" />
+    </div>
   );
 }
 
@@ -366,36 +408,163 @@ function DocReview({ m, kind, doc, onChange }: { m: AppMessages; kind: DocKind; 
 
 function Bookings({ m, locale }: { m: AppMessages; locale: Locale }) {
   const A = m.ops.admin;
+  const B = m.ops.adm2;
+  const C = m.ops.common;
   const { backend } = useAuth();
-  const list = useLoad(() => backend.adminBookings(), [backend]);
+  const list = useLoad<AdminBooking[]>(() => backend.adminBookings(), [backend]);
+  const [q, setQ] = useState("");
+  const [st, setSt] = useState<BookingStatus | "all">("all");
+  const [open, setOpen] = useState<string | null>(null);
+  const rows = (list.data ?? []).filter((b) => {
+    if (st !== "all" && b.status !== st) return false;
+    const needle = q.trim().toLowerCase();
+    if (!needle) return true;
+    return [b.code, b.serviceName, b.parentName, b.parentPhone, b.driverName, b.driverNameEn, ...b.children.map((c) => c.firstName)]
+      .filter(Boolean)
+      .some((x) => String(x).toLowerCase().includes(needle));
+  });
+  const counts = (list.data ?? []).reduce<Record<string, number>>((a, b) => ({ ...a, [b.status]: (a[b.status] ?? 0) + 1 }), {});
   return (
     <>
       <PageTitle title={A.bookingsTitle} />
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={B.search} aria-label={B.search} className="max-w-xs min-h-11 py-2" />
+        <Select value={st} onChange={(e) => setSt(e.target.value as BookingStatus | "all")} aria-label={B.allStatuses} className="max-w-[14rem] min-h-11 py-2">
+          <option value="all">{B.allStatuses} ({num(list.data?.length ?? 0, locale)})</option>
+          {(Object.keys(C.bookingStatus) as BookingStatus[]).map((k) => (
+            <option key={k} value={k}>{C.bookingStatus[k]} ({num(counts[k] ?? 0, locale)})</option>
+          ))}
+        </Select>
+      </div>
       <ErrorNote m={m} error={list.error} className="mb-4" />
       {!list.data ? (
         <LoadingBlocks />
-      ) : !list.data.length ? (
+      ) : !rows.length ? (
         <EmptyState text={m.ops.bk.empty} />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--card)]">
-          <table className="w-full min-w-[48rem] text-sm">
+          <table className="w-full min-w-[56rem] text-sm">
             <thead className="border-b border-[var(--line)] text-xs text-muted">
               <tr>
-                {[A.cols.code, A.cols.trip, A.cols.driver, A.cols.days, A.cols.total, A.cols.fee, ""].map((h, i) => (
+                {[A.cols.code, A.cols.trip, A.cols.driver, A.cols.days, A.cols.total, A.cols.fee, m.ops.adm2.status, ""].map((h, i) => (
                   <th key={i} className="px-4 py-3 text-start font-medium">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
-              {list.data.map((b) => (
-                <tr key={b.id}>
-                  <td className="px-4 py-3"><bdi dir="ltr" className="font-mono text-xs">{b.code}</bdi><p className="text-xs text-muted">{formatDate(b.createdAt.slice(0, 10), locale)}</p></td>
-                  <td className="px-4 py-3"><p className="font-medium">{b.serviceName}</p><p className="text-xs text-muted">{b.parentFirstName} · {b.children.map((c) => c.firstName).join(", ")}</p></td>
-                  <td className="px-4 py-3">{b.driver ? (locale === "ar" ? b.driver.firstNameAr : b.driver.firstNameEn) : "—"}</td>
-                  <td className="px-4 py-3">{num(b.bookedDays, locale)}</td>
-                  <td className="px-4 py-3"><Sar h={b.totalH} locale={locale} /></td>
-                  <td className="px-4 py-3"><Sar h={b.feeH ?? 0} locale={locale} /></td>
-                  <td className="px-4 py-3"><StatusBadge status={b.status} label={m.ops.common.bookingStatus[b.status]} /></td>
+              {rows.map((b) => (
+                <BookingRow key={b.id} m={m} locale={locale} b={b} open={open === b.id} onToggle={() => setOpen(open === b.id ? null : b.id)} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
+function BookingRow({ m, locale, b, open, onToggle }: { m: AppMessages; locale: Locale; b: AdminBooking; open: boolean; onToggle: () => void }) {
+  const B = m.ops.adm2;
+  const C = m.ops.common;
+  const paid = b.paidH > 0;
+  return (
+    <>
+      <tr className={cn(open && "bg-[var(--page-subtle)]")}>
+        <td className="px-4 py-3"><bdi dir="ltr" className="font-mono text-xs">{b.code}</bdi><p className="text-xs text-muted">{formatStamp(b.createdAt, locale)}</p></td>
+        <td className="px-4 py-3"><p className="font-medium">{b.serviceName}</p><p className="text-xs text-muted">{b.parentName ?? b.parentFirstName} · {b.children.map((c) => c.firstName).join(locale === "ar" ? "، " : ", ")}</p></td>
+        <td className="px-4 py-3">{(locale === "ar" ? b.driverName : b.driverNameEn) ?? "—"}</td>
+        <td className="px-4 py-3">{num(b.bookedDays, locale)}</td>
+        <td className="px-4 py-3">
+          {paid ? <Sar h={b.paidH} locale={locale} /> : <span className="text-muted" title={formatSar(b.totalH, locale)}>{B.unpaid}</span>}
+          {b.refundedH ? <p className="text-xs text-accent-700 dark:text-accent-300">{B.refunded}: {formatSar(b.refundedH, locale)}</p> : null}
+        </td>
+        <td className="px-4 py-3">{paid ? <Sar h={b.feeH ?? 0} locale={locale} /> : <span className="text-muted">{B.unpaid}</span>}</td>
+        <td className="px-4 py-3"><StatusBadge status={b.status} label={C.bookingStatus[b.status]} /></td>
+        <td className="px-4 py-3 text-end">
+          <button type="button" onClick={onToggle} aria-expanded={open} className="min-h-10 rounded-full border border-[var(--line)] px-4 text-sm font-medium hover:border-brand-400">{open ? B.hide : B.details}</button>
+        </td>
+      </tr>
+      {open ? (
+        <tr className="bg-[var(--page-subtle)]">
+          <td colSpan={8} className="px-4 pb-5">
+            <div className="grid gap-4 md:grid-cols-3">
+              <div>
+                <p className="mb-2 text-xs font-semibold text-muted">{B.timeline}</p>
+                <ul className="space-y-1 text-sm">
+                  <li>{B.requested}: {formatStamp(b.createdAt, locale)}</li>
+                  {b.respondedAt ? <li>{B.responded}: {formatStamp(b.respondedAt, locale)}</li> : null}
+                  {b.paidAt ? <li>{B.paidAt}: {formatStamp(b.paidAt, locale)}</li> : null}
+                  {b.cancelledAt ? <li>{B.cancelledAt}: {formatStamp(b.cancelledAt, locale)}{b.cancelReason ? ` · ${b.cancelReason}` : ""}</li> : null}
+                  {b.rejectReason ? <li className="text-red-600">{b.rejectReason}</li> : null}
+                  <li className="text-muted">{formatDate(b.firstDate, locale)} – {formatDate(b.lastDate, locale)} · {C.serviceTypes[b.serviceType]} · {C.legs[b.legs]}</li>
+                  {b.district ? <li className="text-muted">{locale === "ar" ? b.district.nameAr : b.district.nameEn}</li> : null}
+                </ul>
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-semibold text-muted">{B.payments}</p>
+                {b.payments.length ? (
+                  <ul className="space-y-1 text-sm">
+                    {b.payments.map((p, i) => (
+                      <li key={i} className={cn(p.status === "failed" && "text-red-600")}>
+                        {formatSar(p.amountH, locale)} · {(m.ops.pay.methods as Record<string, string>)[p.method] ?? p.method}{p.last4 ? ` •${p.last4}` : ""} · {p.status === "failed" ? m.ops.adm2.kinds.payment_failed : B.paid} · {formatStamp(p.createdAt, locale)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-muted">{B.noPayments}</p>
+                )}
+                <p className="mt-2 text-xs text-muted">{B.parent}: <bdi dir="ltr">{b.parentPhone ? formatSaudiMobile(b.parentPhone) : "—"}</bdi></p>
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-semibold text-muted">{B.invoices}</p>
+                {b.invoices.length ? (
+                  <ul className="space-y-1 text-sm">
+                    {b.invoices.map((i) => (
+                      <li key={i.id}>
+                        <a href={`${href(locale, "/invoice")}?id=${i.id}`} className="font-mono text-brand-700 underline dark:text-brand-300"><bdi dir="ltr">{i.number}</bdi></a> · {formatSar(i.totalH, locale)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-muted">—</p>
+                )}
+              </div>
+            </div>
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+/* ---- Parents, services, feedback, activity --------------------------------- */
+
+function Parents({ m, locale }: { m: AppMessages; locale: Locale }) {
+  const B = m.ops.adm2;
+  const { backend } = useAuth();
+  const list = useLoad<AdminParent[]>(() => backend.adminParents(), [backend]);
+  const [q, setQ] = useState("");
+  const rows = (list.data ?? []).filter((p) => !q.trim() || [p.name, p.email, p.phone, p.city].filter(Boolean).some((x) => String(x).toLowerCase().includes(q.trim().toLowerCase())));
+  return (
+    <>
+      <PageTitle title={B.parentsTitle} subtitle={list.data ? num(list.data.length, locale) : undefined} />
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={B.search} aria-label={B.search} className="mb-4 max-w-xs min-h-11 py-2" />
+      <ErrorNote m={m} error={list.error} className="mb-4" />
+      {!list.data ? <LoadingBlocks /> : !rows.length ? <EmptyState text="—" /> : (
+        <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--card)]">
+          <table className="w-full min-w-[48rem] text-sm">
+            <thead className="border-b border-[var(--line)] text-xs text-muted">
+              <tr>{[B.cols.name, B.cols.contact, B.cols.kids, B.cols.bookings, B.cols.paid, B.cols.joined].map((h) => <th key={h} className="px-4 py-3 text-start font-medium">{h}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--line)]">
+              {rows.map((p) => (
+                <tr key={p.id}>
+                  <td className="px-4 py-3"><p className="font-medium">{p.name ?? "—"}</p><p className="text-xs text-muted">{p.city ?? ""}{!p.onboarded ? <span className="ms-1 text-accent-700 dark:text-accent-300">· {B.onboarding}</span> : null}</p></td>
+                  <td className="px-4 py-3"><bdi dir="ltr" className="block text-xs">{p.email}</bdi><bdi dir="ltr" className="block text-xs text-muted">{p.phone ? formatSaudiMobile(p.phone) : "—"}{p.phoneVerified ? " ✓" : ""}</bdi></td>
+                  <td className="px-4 py-3">{num(p.children, locale)}</td>
+                  <td className="px-4 py-3">{num(p.bookings, locale)}{p.activeBookings ? <span className="text-xs text-brand-700 dark:text-brand-300"> ({num(p.activeBookings, locale)} {m.ops.common.bookingStatus.confirmed})</span> : null}</td>
+                  <td className="px-4 py-3">{p.paidH ? <Sar h={p.paidH} locale={locale} /> : "—"}</td>
+                  <td className="px-4 py-3 text-xs text-muted">{formatStamp(p.createdAt, locale, false)}</td>
                 </tr>
               ))}
             </tbody>
@@ -403,6 +572,159 @@ function Bookings({ m, locale }: { m: AppMessages; locale: Locale }) {
         </div>
       )}
     </>
+  );
+}
+
+function Services({ m, locale }: { m: AppMessages; locale: Locale }) {
+  const B = m.ops.adm2;
+  const { backend } = useAuth();
+  const list = useLoad<AdminService[]>(() => backend.adminServices(), [backend]);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [reason, setReason] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const rows = (list.data ?? []).filter((s) => s.status !== "archived" && (!q.trim() || [s.name, s.driverNameEn, s.driverNameAr, s.destination?.nameEn, s.destination?.nameAr].filter(Boolean).some((x) => String(x).toLowerCase().includes(q.trim().toLowerCase()))));
+  async function setStatus(s: AdminService, status: "active" | "paused") {
+    setBusy(s.id);
+    setError(null);
+    try {
+      list.setData(await backend.setServiceStatus(s.id, status, reason[s.id]));
+    } catch (e) {
+      setError(errorText(m, e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <>
+      <PageTitle title={B.servicesTitle} />
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={B.search} aria-label={B.search} className="mb-4 max-w-xs min-h-11 py-2" />
+      <ErrorNote m={m} error={list.error} className="mb-4" />
+      {error ? <Alert tone="error" className="mb-4">{error}</Alert> : null}
+      {!list.data ? <LoadingBlocks /> : (
+        <ul className="grid gap-4 md:grid-cols-2">
+          {rows.map((s) => (
+            <li key={s.id} className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold">{s.name}</p>
+                  <p className="text-xs text-muted">
+                    {(locale === "ar" ? s.driverNameAr : s.driverNameEn) ?? "—"} · {s.destination ? (locale === "ar" ? s.destination.nameAr : s.destination.nameEn) : ""}
+                  </p>
+                </div>
+                <StatusBadge status={s.status === "active" ? "approved" : "pending"} label={s.status === "active" ? m.ops.svc.active : m.ops.svc.paused} />
+              </div>
+              <p className="mt-2 text-sm text-muted">
+                {s.vehicleType === "bus" ? <IconBus width={15} height={15} className="inline" /> : <IconCar width={15} height={15} className="inline" />} {t(m.ops.common.seats, { n: num(s.seats ?? 0, locale) })} · {t(B.families, { n: num(s.families, locale) })} · {t(B.coverage, { n: num(s.coverage, locale) })}
+                {s.minDailyH ? ` · ${t(B.fromPrice, { p: formatSar(s.minDailyH, locale) })}` : ""}
+                {s.rating != null ? ` · ${num(s.rating, locale)}★ (${num(s.ratings, locale)})` : ""}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {s.status === "active" ? (
+                  <>
+                    <Input value={reason[s.id] ?? ""} onChange={(e) => setReason((r) => ({ ...r, [s.id]: e.target.value }))} placeholder={B.pauseReason} aria-label={B.pauseReason} className="min-h-10 flex-1 py-2 text-sm" />
+                    <button type="button" disabled={busy === s.id} onClick={() => setStatus(s, "paused")} className="min-h-10 rounded-full border border-red-300 px-4 text-sm font-semibold text-red-600">{B.pause}</button>
+                  </>
+                ) : (
+                  <button type="button" disabled={busy === s.id} onClick={() => setStatus(s, "active")} className="min-h-10 rounded-full bg-brand-500 px-4 text-sm font-semibold text-white">{B.resume}</button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function Feedback({ m, locale }: { m: AppMessages; locale: Locale }) {
+  const B = m.ops.adm2;
+  const T = m.ops.trip;
+  const { backend } = useAuth();
+  const f = useLoad<AdminFeedback>(() => backend.adminFeedback(), [backend]);
+  if (f.error) return <ErrorNote m={m} error={f.error} />;
+  if (!f.data) return <LoadingBlocks />;
+  return (
+    <>
+      <PageTitle title={B.feedbackTitle} subtitle={B.lowFirst} />
+      <div className="mb-5 grid max-w-md grid-cols-2 gap-3">
+        <Stat label={B.avg} value={f.data.avg != null ? `${num(f.data.avg, locale)} ★` : "—"} tone="brand" />
+        <Stat label={B.count} value={num(f.data.count, locale)} />
+      </div>
+      {!f.data.rows.length ? <EmptyState text={B.feedbackEmpty} /> : (
+        <ul className="space-y-3">
+          {f.data.rows.map((r) => (
+            <li key={r.bookingId + r.date} className={cn("rounded-2xl border bg-[var(--card)] p-4", r.stars <= 2 ? "border-red-300 dark:border-red-900" : "border-[var(--line)]")}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold"><span className={r.stars <= 2 ? "text-red-600" : "text-accent-600"}>{"★".repeat(r.stars)}</span><span className="text-slate-300">{"★".repeat(5 - r.stars)}</span> · {r.serviceName}</p>
+                <p className="text-xs text-muted"><bdi dir="ltr">{r.code}</bdi> · {formatDate(r.date, locale)}</p>
+              </div>
+              <p className="mt-1 text-sm text-muted">{r.parentName} → {(locale === "ar" ? r.driverNameAr : r.driverNameEn) ?? ""}</p>
+              {r.tags.length ? <p className="mt-2 flex flex-wrap gap-1">{r.tags.map((k) => <span key={k} className="rounded-full bg-[var(--page-subtle)] px-2 py-0.5 text-xs">{(T.rateTags as Record<string, string>)[k] ?? k}</span>)}</p> : null}
+              {r.comment ? <p className="mt-2 text-sm">“{r.comment}”</p> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function Activity({ m, locale }: { m: AppMessages; locale: Locale }) {
+  const B = m.ops.adm2;
+  const T = m.ops.trip;
+  const { backend } = useAuth();
+  const a = useLoad<AdminActivity>(() => backend.adminActivity(), [backend]);
+  useEffect(() => {
+    const id = setInterval(() => void a.reload(), 15000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (a.error) return <ErrorNote m={m} error={a.error} />;
+  if (!a.data) return <LoadingBlocks />;
+  const kinds = B.kinds as Record<string, string>;
+  const actors = B.actors as Record<string, string>;
+  return (
+    <>
+      <PageTitle title={B.activityTitle} subtitle={t(B.whatsapp, { sent: num(a.data.outbox.sent, locale), waiting: num(a.data.outbox.waiting, locale), failed: num(a.data.outbox.failed, locale) })} />
+      <Panel title={B.liveNow} className="mb-5">
+        {a.data.live.length ? (
+          <ul className="space-y-2">
+            {a.data.live.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span><span className="font-semibold">{x.serviceName}</span> · {(locale === "ar" ? x.driverNameAr : x.driverNameEn) ?? ""} · {m.ops.common.legs[x.leg]}</span>
+                <span className="flex items-center gap-2"><LiveBadge label={x.simulated ? T.demo : T.live} /> <span className="text-xs text-muted">{x.lastSeenAt ? t(T.lastSeen, { time: formatClock(x.lastSeenAt, locale) }) : ""}</span></span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">{B.noLive}</p>
+        )}
+      </Panel>
+      <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--card)]">
+        <table className="w-full min-w-[40rem] text-sm">
+          <tbody className="divide-y divide-[var(--line)]">
+            {a.data.rows.map((r, i) => (
+              <tr key={i}>
+                <td className="whitespace-nowrap px-4 py-2.5 text-xs text-muted">{formatStamp(r.at, locale)}</td>
+                <td className="px-4 py-2.5 font-medium">{kinds[r.kind] ?? r.kind}</td>
+                <td className="px-4 py-2.5"><bdi>{r.ref}</bdi></td>
+                <td className="px-4 py-2.5 text-xs text-muted">{r.actor ? actors[r.actor] ?? r.actor : ""}</td>
+                <td className="px-4 py-2.5 text-end">{r.amountH != null ? <Sar h={r.amountH} locale={locale} /> : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function LiveBadge({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-700 dark:bg-red-950/40 dark:text-red-300">
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" /> {label}
+    </span>
   );
 }
 
@@ -478,7 +800,7 @@ function Payouts({ m, locale }: { m: AppMessages; locale: Locale }) {
           <ul className="divide-y divide-[var(--line)] text-sm">
             {(runs.data ?? []).map((r) => (
               <li key={r.id} className="flex justify-between gap-3 py-2">
-                <span>{r.createdAt ? formatDate(r.createdAt.slice(0, 10), locale) : ""} · {num(r.count, locale)}</span>
+                <span>{r.createdAt ? formatDate(riyadhDay(r.createdAt), locale) : ""} · {num(r.count, locale)}</span>
                 <Sar h={r.totalH} locale={locale} className="font-semibold" />
               </li>
             ))}
@@ -494,7 +816,7 @@ function Payouts({ m, locale }: { m: AppMessages; locale: Locale }) {
 /* ---- Settings ------------------------------------------------------------- */
 
 const PCT_KEYS = ["masar_fee_rate", "vat_rate"];
-const NUM_KEYS = ["discount_t1_days", "discount_t1_pct", "discount_t2_days", "discount_t2_pct", "request_hold_hours", "payment_hold_hours", "hold_cutoff_hours", "schedule_notice_days", "cancel_notice_days", "max_vehicle_age", "min_driver_age"];
+const NUM_KEYS = ["discount_t1_days", "discount_t1_pct", "discount_t2_days", "discount_t2_pct", "request_hold_hours", "payment_hold_hours", "hold_cutoff_hours", "schedule_notice_days", "cancel_notice_days", "max_vehicle_age", "min_driver_age", "min_lead_days"];
 
 function Settings({ m, locale }: { m: AppMessages; locale: Locale }) {
   const A = m.ops.admin;

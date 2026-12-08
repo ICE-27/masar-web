@@ -101,6 +101,28 @@ returns jsonb language sql stable security definer set search_path = '' as $$
         and x.kind in ('car_front', 'car_back', 'car_side', 'car_interior')), '[]'::jsonb),
     'completedTrips', (select count(*) from public.booking_dates bd join public.bookings b on b.id = bd.booking_id
                         where b.driver_id = d.id and bd.state = 'completed'),
+    -- Parents could not choose between drivers while every card read "New on
+    -- Masar", so the star average and the count travel with the driver.
+    'rating', (select round(avg(r.stars)::numeric, 1)
+                 from public.trip_ratings r join public.bookings b on b.id = r.booking_id
+                where b.driver_id = d.id),
+    'ratings', (select count(*)
+                  from public.trip_ratings r join public.bookings b on b.id = r.booking_id
+                 where b.driver_id = d.id),
+    -- One parent asked for the driver's age next to their experience.
+    'age', case when d.date_of_birth is null then null
+                else extract(year from age(d.date_of_birth))::int end,
+    -- The five most recent comments. No parent names and no child names: a
+    -- parent reading reviews should not learn who else rides the bus.
+    'reviews', coalesce((
+      select jsonb_agg(x order by x ->> 'at' desc)
+        from (select jsonb_build_object('stars', r.stars, 'comment', r.comment,
+                                        'tags', to_jsonb(r.tags), 'at', r.created_at) as x
+                from public.trip_ratings r
+                join public.bookings b on b.id = r.booking_id
+               where b.driver_id = d.id and r.comment is not null
+               order by r.created_at desc limit 5) q
+    ), '[]'::jsonb),
     'vehicle', (select jsonb_build_object('type', v.type, 'make', v.make, 'model', v.model, 'year', v.year,
         'color', v.color, 'seats', v.seats, 'carCategory', v.car_category, 'busType', v.bus_type, 'ac', v.ac,
         'gps', v.gps, 'cameras', v.cameras, 'seatbelts', v.seatbelts, 'femaleAttendant', v.female_attendant,

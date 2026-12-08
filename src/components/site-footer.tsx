@@ -39,6 +39,16 @@ export function SiteFooter({ locale, m }: { locale: Locale; m: Messages }) {
             <p className="mt-4 text-sm leading-relaxed text-muted">
               {m.footer.tagline}
             </p>
+            <p className="mt-4 text-sm">
+              <span className="block text-muted">{m.contact.phoneLabel}</span>
+              <a
+                href="tel:+966597313529"
+                dir="ltr"
+                className="font-semibold text-brand-600 hover:underline dark:text-brand-300"
+              >
+                {m.contact.phoneNumber}
+              </a>
+            </p>
             <div className="mt-5 flex flex-wrap gap-1.5">
               {m.home.coverage.cities.map((city) => (
                 <span

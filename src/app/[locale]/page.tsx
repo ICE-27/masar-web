@@ -61,6 +61,12 @@ export default async function HomePage({
                 {h.title}
               </h1>
 
+              {/* Says in one line what Masar is for — four reviewers could not
+                  tell from the hero alone. */}
+              <p className="mt-4 text-lg font-semibold text-brand-700 dark:text-brand-300">
+                {h.purpose}
+              </p>
+
               <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg text-pretty">
                 {h.subtitle}
               </p>
@@ -114,6 +120,27 @@ export default async function HomePage({
           </dl>
         </div>
       </section>
+
+      {/* ---------------- What do you need? (service tiles) ---------------- */}
+      <Section id="needs">
+        <SectionHead title={h.tiles.title} subtitle={h.tiles.subtitle} />
+        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {h.tiles.items.map((tile, i) => (
+            <li key={tile.title}>
+              <Link
+                href={href(locale, "/search")}
+                className="flex h-full flex-col rounded-2xl border border-[var(--line)] bg-card p-5 transition hover:border-brand-400 hover:shadow-md focus-visible:border-brand-400"
+              >
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-lg font-bold text-brand-600 dark:bg-brand-900/40 dark:text-brand-300">
+                  {i + 1}
+                </span>
+                <span className="mt-4 block text-base font-semibold">{tile.title}</span>
+                <span className="mt-1.5 block text-sm leading-relaxed text-muted">{tile.body}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Section>
 
       {/* ---------------- How it works ---------------- */}
       <Section subtle id="how">
@@ -267,6 +294,23 @@ export default async function HomePage({
             </table>
           </Card>
         </div>
+
+        {/* Two reviewers wanted to know their payment method was accepted
+            before they started filling in a booking. */}
+        <div className="mt-10 rounded-2xl border border-[var(--line)] bg-card p-5 text-center">
+          <p className="text-sm font-semibold">{h.pay.title}</p>
+          <ul className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            {h.pay.methods.map((p) => (
+              <li
+                key={p}
+                className="rounded-full border border-[var(--line)] bg-[var(--page)] px-4 py-2 text-sm font-medium"
+              >
+                {p}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm text-muted">{h.pay.note}</p>
+        </div>
       </Section>
 
       {/* ---------------- Coverage ---------------- */}
@@ -283,8 +327,11 @@ export default async function HomePage({
             <p className="mt-6 text-sm leading-relaxed text-muted">
               {h.coverage.note}
             </p>
+            {/* "Request your route" now records a real request that drivers
+                see on their own Seats to fill page, instead of opening a
+                contact form that went nowhere. */}
             <ButtonLink
-              href={href(locale, "/contact")}
+              href={href(locale, "/request-route")}
               variant="accent"
               className="mt-6"
             >

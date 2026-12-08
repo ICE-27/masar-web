@@ -133,7 +133,10 @@ export const addressDetailsSchema = z.object({
     .string()
     .trim()
     .transform((v, ctx) => {
-      if (!v) return null;
+      if (!v) {
+        ctx.addIssue({ code: "custom", message: "nationalAddressRequired" });
+        return z.NEVER;
+      }
       const n = normalizeNationalAddress(v);
       if (!n) {
         ctx.addIssue({ code: "custom", message: "nationalAddressInvalid" });

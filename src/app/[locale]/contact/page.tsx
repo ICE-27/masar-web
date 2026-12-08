@@ -81,7 +81,43 @@ export default async function ContactPage({
                   </svg>
                   <span className="text-muted">{m.contact.hours}</span>
                 </li>
+                <li className="flex items-start gap-3">
+                  <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden
+                    className="mt-0.5 h-4.5 w-4.5 shrink-0 text-brand-500"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M4.5 5.5c0 8 6 14 14 14l2-3-4-2-2 2a14 14 0 0 1-5-5l2-2-2-4Z" />
+                  </svg>
+                  <span>
+                    <span className="block text-muted">{m.contact.phoneLabel}</span>
+                    <a
+                      href="tel:+966597313529"
+                      dir="ltr"
+                      className="font-semibold text-brand-600 hover:underline dark:text-brand-300"
+                    >
+                      {m.contact.phoneNumber}
+                    </a>
+                  </span>
+                </li>
               </ul>
+            </Card>
+
+            <Card className="border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/40">
+              <h2 className="text-base font-semibold">{m.contact.urgentTitle}</h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted">{m.contact.urgentText}</p>
+              <a
+                href="tel:+966597313529"
+                dir="ltr"
+                className="mt-3 inline-flex min-h-11 items-center rounded-full bg-amber-600 px-5 text-sm font-semibold text-white hover:bg-amber-700"
+              >
+                {m.contact.phoneNumber}
+              </a>
             </Card>
 
             <Card className="border-brand-200 bg-brand-50 dark:border-brand-700 dark:bg-brand-900/30">
@@ -91,6 +127,16 @@ export default async function ContactPage({
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 {m.demo.text}
               </p>
+              <a
+                href="https://wa.me/966597313529"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-500 px-5 text-sm font-semibold text-white hover:bg-brand-600"
+              >
+                <span dir="ltr">{m.contact.phoneNumber}</span>
+                <span aria-hidden>·</span>
+                <span>{m.contact.whatsappCta}</span>
+              </a>
             </Card>
           </aside>
         </div>

@@ -75,3 +75,10 @@ export const COLORS_AR: Record<string, string> = {
   Champagne: "شمباني", Beige: "بيج", Bronze: "برونزي", Brown: "بني", Green: "أخضر", Olive: "زيتي",
   Purple: "بنفسجي", Other: "أخرى",
 };
+
+const VALUE_AR = { color: COLORS_AR, city: CITIES_AR, nationality: NATIONALITIES_AR } as const;
+/** Stored values are English keys; show them in the page language. Free text ("Other") passes through. */
+export function valueLabel(kind: keyof typeof VALUE_AR, value: string | null | undefined, locale: string): string {
+  if (!value) return "";
+  return locale === "ar" ? VALUE_AR[kind][value] ?? value : value;
+}

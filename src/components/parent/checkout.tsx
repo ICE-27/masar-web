@@ -346,7 +346,7 @@ export function Checkout({ locale, m }: { locale: Locale; m: AppMessages }) {
               <bdi dir="ltr">{b.code}</bdi> · {driver} · {b.children.map((c) => c.firstName).join(locale === "ar" ? "، " : ", ")}
             </p>
             <p className="text-sm text-muted">
-              {formatDate(b.firstDate, locale, "short")} – {formatDate(b.lastDate, locale, "short")} · {num(b.bookedDays, locale)} {m.ops.common.days}
+              {formatDate(b.firstDate, locale, "short")} – {formatDate(b.lastDate, locale, "short")} · {t(m.ops.common.daysN, { n: num(b.bookedDays, locale) })}
             </p>
             <p className="mt-3 rounded-xl bg-accent-50 px-3 py-2 text-sm font-medium text-accent-700 dark:bg-accent-700/20 dark:text-accent-200">
               <Countdown iso={b.paymentDueAt} m={m} locale={locale} template={P.deadline} />

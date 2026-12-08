@@ -46,12 +46,12 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
   const [type, setType] = useState<ServiceType | null>(null);
   const [attendant, setAttendant] = useState(false);
   const [mode, setMode] = useState<Mode>("recurring");
-  const [start, setStart] = useState<IsoDate>(addDays(riyadhToday(), 1));
-  const [end, setEnd] = useState<IsoDate>(addMonths(addDays(riyadhToday(), 1), 1));
+  const [start, setStart] = useState<IsoDate>(addDays(riyadhToday(), 2));
+  const [end, setEnd] = useState<IsoDate>(addMonths(addDays(riyadhToday(), 2), 1));
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [exclude, setExclude] = useState<IsoDate[]>([]);
   const [picked, setPicked] = useState<IsoDate[]>([]);
-  const [month, setMonth] = useState(startOfMonth(addDays(riyadhToday(), 1)));
+  const [month, setMonth] = useState(startOfMonth(addDays(riyadhToday(), 2)));
   const [addressId, setAddressId] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -82,9 +82,13 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
   const children = (kids.data ?? []).filter((c) => childIds.includes(c.id));
   const exclusive = type ? isExclusive(type) : false;
   const need = exclusive ? 0 : Math.max(1, children.length);
-  const tomorrow = addDays(riyadhToday(), 1);
+  const tomorrow = addDays(riyadhToday(), Math.max(1, settings?.minLeadDays ?? 2));
   const lastDay = addDays(riyadhToday(), 180);
   const holidays = settings?.holidays ?? [];
+
+  useEffect(() => {
+    if (start < tomorrow) setStart(tomorrow);
+  }, [start, tomorrow]);
 
   const dateState = (d: IsoDate): "ok" | "off" | "full" => {
     if (d < tomorrow || d > lastDay || !s?.schedule) return "off";
@@ -162,6 +166,12 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
     } catch (e) {
       setSendErr(errorText(m, e));
       setSending(false);
+      // The Send button sits in a sticky footer while the message appears
+      // further up the review, so a parent could tap Send and see nothing
+      // happen. Bring the reason to them.
+      requestAnimationFrame(() => {
+        document.getElementById("booking-send-error")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
     }
   }
 
@@ -268,7 +278,7 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
           {mode === "recurring" ? (
             <div className="mt-5 space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={B.start}>{(p) => <Input {...p} type="date" min={tomorrow} max={lastDay} value={start} onChange={(e) => { setStart(e.target.value); setMonth(startOfMonth(e.target.value)); }} />}</Field>
+                <Field label={B.start} hint={t(B.leadHint, { n: num(Math.max(1, settings?.minLeadDays ?? 2), locale) })}>{(p) => <Input {...p} type="date" min={tomorrow} max={lastDay} value={start} onChange={(e) => { setStart(e.target.value); setMonth(startOfMonth(e.target.value)); }} />}</Field>
                 <Field label={B.end}>{(p) => <Input {...p} type="date" min={start} max={lastDay} value={end} onChange={(e) => setEnd(e.target.value)} />}</Field>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -405,7 +415,7 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
               <div className="rounded-2xl border border-[var(--line)] p-4 text-sm">
                 <p className="font-semibold">{children.map((c) => c.fullName.split(" ")[0]).join(locale === "ar" ? "، " : ", ")} · {C.legs[legs]}</p>
                 <p className="mt-1 text-muted">
-                  {C.serviceTypes[quote.serviceType]} · {num(quote.bookedDays, locale)} {C.days} · {formatDate(quote.dates[0] ?? dates[0], locale, "short")} – {formatDate(quote.dates[quote.dates.length - 1] ?? dates[dates.length - 1], locale, "short")}
+                  {C.serviceTypes[quote.serviceType]} · {t(C.daysN, { n: num(quote.bookedDays, locale) })} · {formatDate(quote.dates[0] ?? dates[0], locale, "short")} – {formatDate(quote.dates[quote.dates.length - 1] ?? dates[dates.length - 1], locale, "short")}
                 </p>
                 {quote.estPickupMin != null ? <p className="mt-1">{t(B.pickedUpAround, { time: formatTime(quote.estPickupMin, locale), arrive: formatTime(s.schedule?.arriveMin, locale) })}</p> : null}
                 {quote.outsideRoute ? <p className="mt-1 text-accent-700 dark:text-accent-300">{quote.covered ? t(B.outsideRoute, { km: num(Math.round(quote.pickupDistanceM / 100) / 10, locale) }) : B.notCovered}</p> : null}
@@ -430,7 +440,11 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
                 {quote.requestExpiresAt ? <li>• {t(B.deadline, { time: new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-arab" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(quote.requestExpiresAt)) })}</li> : null}
                 <li>• {C.noSibling}</li>
               </ul>
-              {sendErr ? <Alert tone="error">{sendErr}</Alert> : null}
+              {sendErr ? (
+                <div id="booking-send-error" tabIndex={-1}>
+                  <Alert tone="error">{sendErr}</Alert>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </section>
@@ -440,10 +454,10 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
       <div className="sticky bottom-0 -mx-5 mt-8 border-t border-[var(--line)] bg-[var(--card)]/95 px-5 py-4 backdrop-blur sm:-mx-8 sm:px-8">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            {preview && dates.length && step < 4 ? (
+            {preview && dates.length && children.length && step < 4 ? (
               <>
                 <p className="text-lg font-bold"><Sar h={preview.totalH} locale={locale} /></p>
-                <p className="text-xs text-muted">{num(dates.length, locale)} {C.days}{preview.discountPct ? ` · −${num(preview.discountPct, locale)}%` : ""}</p>
+                <p className="text-xs text-muted">{t(C.daysN, { n: num(dates.length, locale) })}{preview.discountPct ? ` · −${num(preview.discountPct, locale)}%` : ""}</p>
               </>
             ) : step === 4 && quote ? (
               <p className="text-lg font-bold"><Sar h={quote.price.totalH} locale={locale} /></p>

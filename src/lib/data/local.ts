@@ -270,6 +270,19 @@ export function createLocalBackend(options: LocalOptions = {}): Backend {
       emit();
     },
 
+    async requestPasswordReset() {
+      await wait();
+    },
+
+    async setNewPassword(password) {
+      await wait();
+      const db = load();
+      const user = requireUser(db);
+      const u = db.users.find((x) => x.id === user.id)!;
+      u.passwordHash = await hash(`${u.email}:${password}`);
+      save(db);
+    },
+
     async signOut() {
       store.remove(SESSION_KEY);
       emit();
@@ -539,9 +552,30 @@ function localOpsUnavailable(): OpsBackend {
     reviewDocument: no,
     decideDriver: no,
     adminBookings: no,
+    adminParents: no,
+    adminServices: no,
+    setServiceStatus: no,
+    adminFeedback: no,
+    adminActivity: no,
+    driverToday: no,
+    startTrip: no,
+    postPosition: no,
+    markPassenger: no,
+    endTrip: no,
+    punctuality: no,
+    sendTripMessages: async () => ({ sent: 0, skipped: "local" }),
+    tripLive: no,
+    shareTrip: no,
+    trackShared: no,
+    rateTrip: no,
     adminSettings: no,
     saveSettings: no,
     payoutRun: no,
     payoutRuns: no,
+    requestRoute: no,
+    myRouteRequests: no,
+    driverRouteRequests: no,
+    driverRouteInterest: no,
+    adminRouteRequests: no,
   };
 }

@@ -120,7 +120,7 @@ export function ParentWizard({ locale, m }: { locale: Locale; m: AppMessages }) 
     ) : null;
 
   return (
-    <Shell m={m} locale={locale} step={view} wide={view === 2}>
+    <Shell m={m} locale={locale} step={view} wide={view === 2} later={view > 1 && view < 4}>
       {view === 1 ? (
         status === "signed-in" && profile ? (
           <StepPhone
@@ -155,12 +155,15 @@ function Shell({
   locale,
   step,
   wide,
+  later,
   children,
 }: {
   m: AppMessages;
   locale: Locale;
   step: OnboardingStep;
   wide: boolean;
+  /** Show the "save and continue later" exit, as the driver sign-up does. */
+  later?: boolean;
   children: ReactNode;
 }) {
   const W = m.wizard;
@@ -197,6 +200,18 @@ function Shell({
             })}
           </ol>
         </nav>
+        {later ? (
+          <p className="mb-4 text-end">
+            {/* Each step is already saved as you finish it, so leaving here
+                keeps everything and brings you back to the same step. */}
+            <Link
+              href={href(locale, "/account")}
+              className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-brand-600 underline underline-offset-4 hover:text-brand-700 dark:text-brand-300"
+            >
+              {m.ops.dw.saveLater}
+            </Link>
+          </p>
+        ) : null}
         <div className="rounded-3xl border border-[var(--line)] bg-[var(--card)] p-5 shadow-[var(--shadow-soft)] sm:p-8">
           {children}
         </div>

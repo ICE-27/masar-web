@@ -189,6 +189,9 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
   const [rd, setRd] = useState(795);
   const [re, setRe] = useState(840);
   const [seats, setSeats] = useState(vehicle.seats ?? 4);
+  useEffect(() => {
+    setMaxKids((k) => Math.min(k, Math.max(1, seats)));
+  }, [seats]);
   const [shared, setShared] = useState(true);
   const [exclusive, setExclusive] = useState(false);
   const [coverage, setCoverage] = useState<Record<string, string>>({});
@@ -543,7 +546,7 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
             <Field label={S.maxChildren}>
               {(p) => (
                 <Select {...p} value={maxKids} onChange={(e) => setMaxKids(Number(e.target.value))}>
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                  {Array.from({ length: Math.max(1, Math.min(6, seats)) }, (_, k) => k + 1).map((n) => (
                     <option key={n} value={n}>{num(n, locale)}</option>
                   ))}
                 </Select>

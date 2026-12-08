@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { SeatsToFill } from "@/components/driver/seats-to-fill";
 import { Alert, Dialog, Field, Select, SubmitButton, Textarea } from "@/components/form";
-import { IconCalendar, IconChart, IconHome, IconInbox, IconMoney, IconPhone, IconPin, IconRoute, IconUsers } from "@/components/icons";
+import { IconCalendar, IconChart, IconChevron, IconHome, IconInbox, IconMoney, IconPhone, IconPin, IconRoute, IconUsers } from "@/components/icons";
 import { AppLink as Link } from "@/components/link";
 import { AreaShell, type AreaNavItem } from "@/components/ops/area-shell";
 import {
@@ -23,7 +24,8 @@ import {
 } from "@/components/ops/bits";
 import { ButtonLink, cn } from "@/components/ui";
 import type { Booking, BookingCard } from "@/lib/data";
-import { formatDate, formatTime } from "@/lib/domain/dates";
+import { formatDate, formatTime, riyadhDay } from "@/lib/domain/dates";
+import { TripDay } from "./trip-day";
 import { errorText, num, t } from "@/lib/format";
 import { href, type Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
@@ -33,7 +35,7 @@ import { ApplicationStatus } from "./driver-wizard";
 import { ScheduleSection } from "./schedule";
 import { ServicesSection } from "./services";
 
-export type DriverSection = "home" | "requests" | "bookings" | "services" | "schedule" | "earnings";
+export type DriverSection = "home" | "today" | "requests" | "leads" | "bookings" | "services" | "schedule" | "earnings";
 
 export function DriverArea({ locale, m, section }: { locale: Locale; m: AppMessages; section: DriverSection }) {
   const N = m.ops.da.nav;
@@ -42,17 +44,21 @@ export function DriverArea({ locale, m, section }: { locale: Locale; m: AppMessa
   const pending = (reqs.data ?? []).filter((r) => r.status === "pending").length;
   const items: AreaNavItem[] = [
     { key: "home", path: "/driver", label: N.home, icon: (p) => <IconHome {...p} /> },
+    { key: "today", path: "/driver/today", label: m.ops.trip.navToday, icon: (p) => <IconRoute {...p} /> },
     { key: "requests", path: "/driver/requests", label: N.requests, icon: (p) => <IconInbox {...p} />, badge: pending },
+    { key: "leads", path: "/driver/leads", label: m.ops.leads.nav, icon: (p) => <IconUsers {...p} /> },
     { key: "bookings", path: "/driver/bookings", label: N.bookings, icon: (p) => <IconUsers {...p} /> },
     { key: "services", path: "/driver/services", label: N.services, icon: (p) => <IconRoute {...p} /> },
-    { key: "schedule", path: "/driver/schedule", label: N.schedule, icon: (p) => <IconCalendar {...p} /> },
+    { key: "schedule", path: "/driver/schedule", label: N.schedule, icon: (p) => <IconCalendar {...p} />, mobile: false },
     { key: "earnings", path: "/driver/earnings", label: N.earnings, icon: (p) => <IconMoney {...p} />, mobile: false },
   ];
   const here = items.find((i) => i.key === section)!.path;
   return (
     <AreaShell locale={locale} m={m} items={items} active={section} roles={["driver"]} label={m.ops.nav.driverHome} here={here}>
+      {section === "today" ? <TripDay m={m} locale={locale} /> : null}
       {section === "home" ? <DriverHome m={m} locale={locale} onRequests={reqs.reload} /> : null}
       {section === "requests" ? <RequestsSection m={m} locale={locale} onChange={reqs.reload} /> : null}
+      {section === "leads" ? <SeatsToFill m={m} locale={locale} /> : null}
       {section === "bookings" ? <DriverBookings m={m} locale={locale} /> : null}
       {section === "services" ? <ServicesSection m={m} locale={locale} /> : null}
       {section === "schedule" ? <ScheduleSection m={m} locale={locale} /> : null}
@@ -95,6 +101,10 @@ function DriverHome({ m, locale }: { m: AppMessages; locale: Locale; onRequests:
             <Stat label={A.services} value={num((services.data ?? []).filter((s) => s.status === "active").length, locale)} />
             <Stat label={A.owed} value={<Sar h={earn.data?.owedH ?? 0} locale={locale} />} tone="brand" />
           </div>
+          <Link href={href(locale, "/driver/today")} className="flex items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-4 font-semibold text-brand-800 hover:border-brand-400 dark:border-brand-800 dark:bg-brand-900/30 dark:text-brand-100">
+            <span className="flex items-center gap-2"><IconRoute width={20} height={20} /> {m.ops.trip.title}</span>
+            <IconChevron width={18} height={18} className="rtl:rotate-180" />
+          </Link>
           {services.data && !services.data.length ? (
             <section className="relative overflow-hidden rounded-2xl bg-brand-600 p-6 text-white dark:bg-brand-800">
               <div aria-hidden className="absolute -end-10 -top-10 h-44 w-44 rounded-full bg-white/10" />
@@ -188,7 +198,7 @@ function RequestsSection({ m, locale, onChange }: { m: AppMessages; locale: Loca
               </div>
               <dl className="mt-3 divide-y divide-[var(--line)] text-sm">
                 <KeyRow label={R.district}>{b.district ? `${locale === "ar" ? b.district.nameAr : b.district.nameEn}` : "—"}</KeyRow>
-                <KeyRow label={m.ops.common.days}>
+                <KeyRow label={m.ops.book.steps.dates}>
                   {t(R.dates, { n: num(b.bookedDays, locale), from: formatDate(b.firstDate, locale, "short"), to: formatDate(b.lastDate, locale, "short") })}
                 </KeyRow>
                 <KeyRow label={m.ops.book.steps.trip}>
@@ -468,7 +478,7 @@ function EarningsSection({ m, locale }: { m: AppMessages; locale: Locale }) {
               <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <div>
                   <p className="font-medium"><bdi dir="ltr">{b.code}</bdi> · {b.serviceName}</p>
-                  <p className="text-xs text-muted">{formatDate(b.firstDate, locale, "short")} – {formatDate(b.lastDate, locale, "short")} · {num(b.bookedDays, locale)} {m.ops.common.days}</p>
+                  <p className="text-xs text-muted">{formatDate(b.firstDate, locale, "short")} – {formatDate(b.lastDate, locale, "short")} · {t(m.ops.common.daysN, { n: num(b.bookedDays, locale) })}</p>
                 </div>
                 <div className="text-end">
                   <Sar h={b.driverH} locale={locale} className="font-semibold" />
@@ -486,7 +496,7 @@ function EarningsSection({ m, locale }: { m: AppMessages; locale: Locale }) {
           <ul className="divide-y divide-[var(--line)]">
             {d.payouts.map((p) => (
               <li key={p.id} className="flex items-center justify-between py-3 text-sm">
-                <span>{formatDate(p.createdAt.slice(0, 10), locale)} · <IconChart width={14} height={14} className="inline" /> {p.status}</span>
+                <span>{formatDate(riyadhDay(p.createdAt), locale)} · <IconChart width={14} height={14} className="inline" /> {E.payoutSent}</span>
                 <Sar h={p.amountH} locale={locale} className="font-semibold" />
               </li>
             ))}

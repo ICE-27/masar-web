@@ -5,7 +5,8 @@ import { useAuth } from "@/components/auth-provider";
 import { IconBell } from "@/components/icons";
 import { AppLink as Link } from "@/components/link";
 import { cn } from "@/components/ui";
-import type { AppNotification } from "@/lib/data";
+import type { AppNotification, DocKind } from "@/lib/data";
+import { docLabel } from "@/components/driver/labels";
 import { formatDate } from "@/lib/domain/dates";
 import { formatSar } from "@/lib/domain/money";
 import { num, t } from "@/lib/format";
@@ -37,6 +38,15 @@ export function renderNotification(m: AppMessages, locale: Locale, n: AppNotific
     } else vars[k] = String(v);
   }
   if (locale === "ar" && d.driverAr) vars.driver = String(d.driverAr);
+  if (locale === "ar" && d.childrenAr) vars.children = String(d.childrenAr);
+  if (locale === "ar" && d.destAr) vars.dest = String(d.destAr);
+  if (n.event === "driver_action_needed") {
+    const docs = Array.isArray(d.documents) ? (d.documents as { kind: DocKind; reason?: string | null }[]) : [];
+    vars.docs = docs.length
+      ? docs.map((x) => `${docLabel(m, x.kind)}${x.reason && x.reason !== "missing" ? ` (${x.reason})` : x.reason === "missing" ? ` (${m.ops.admin.missingDoc})` : ""}`).join(locale === "ar" ? "، " : "; ")
+      : "—";
+    vars.note = d.note ? String(d.note) : "";
+  }
   return { title: t(tpl.title, vars), body: t(tpl.body, vars) };
 }
 
@@ -104,7 +114,7 @@ export function NotificationBell({ m, locale }: { m: AppMessages; locale: Locale
         ) : null}
       </button>
       {open ? (
-        <div role="dialog" aria-label={N.title} className="absolute end-0 top-12 z-50 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow-lift)]">
+        <div role="dialog" aria-label={N.title} className="fixed inset-x-3 top-16 z-50 max-h-[75vh] overflow-y-auto rounded-2xl sm:absolute sm:inset-x-auto sm:end-0 sm:top-12 sm:w-[22rem] border border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow-lift)]">
           <p className="border-b border-[var(--line)] px-4 py-3 font-semibold">{N.title}</p>
           {items.length ? (
             <ul className="max-h-[60vh] divide-y divide-[var(--line)] overflow-y-auto">

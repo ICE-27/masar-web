@@ -103,6 +103,9 @@ export function LoginForm({ locale, m }: { locale: Locale; m: AppMessages }) {
                 />
               )}
             </Field>
+            <p className="-mt-2 text-end text-sm">
+              <Link href={href(locale, "/forgot")} className="font-medium text-brand-600 underline underline-offset-4 dark:text-brand-300">{A.forgot}</Link>
+            </p>
             {submitError ? <Alert tone="error">{submitError}</Alert> : null}
             <SubmitButton busy={busy} busyText={A.loggingIn} className="w-full">
               {A.loginCta}

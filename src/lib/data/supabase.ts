@@ -221,6 +221,14 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       await run(sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password }));
     },
 
+    async requestPasswordReset(email, redirectTo) {
+      await run(sb.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo }));
+    },
+
+    async setNewPassword(password) {
+      await run(sb.auth.updateUser({ password }));
+    },
+
     async signOut() {
       await sb.auth.signOut();
     },
@@ -532,6 +540,82 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     async payoutRuns() {
       return rpc("admin_payout_runs");
+    },
+    async adminParents() {
+      return rpc("admin_parents");
+    },
+    async adminServices() {
+      return rpc("admin_services");
+    },
+    async setServiceStatus(id, status, reason) {
+      return rpc("admin_set_service_status", { p_id: id, p_status: status, p_reason: reason ?? null });
+    },
+    async adminFeedback() {
+      return rpc("admin_feedback");
+    },
+    async adminActivity() {
+      return rpc("admin_activity", { p_limit: 150 });
+    },
+
+    async driverToday(date) {
+      return rpc("driver_today", { p_date: date ?? null });
+    },
+    async startTrip(serviceId, date, leg, simulated, simSeconds) {
+      return rpc("start_trip", { p_service: serviceId, p_date: date, p_leg: leg, p_simulated: simulated, p_sim_seconds: simSeconds ?? null });
+    },
+    async postPosition(tripId, lat, lng) {
+      return rpc("post_position", { p_trip: tripId, p_lat: lat, p_lng: lng });
+    },
+    async markPassenger(tripId, bookingId, kind) {
+      return rpc("mark_passenger", { p_trip: tripId, p_booking: bookingId, p_kind: kind });
+    },
+    async endTrip(tripId) {
+      return rpc("end_trip", { p_trip: tripId });
+    },
+    async punctuality() {
+      return rpc("driver_punctuality", { p_days: 30 });
+    },
+    async sendTripMessages(tripId) {
+      const { data } = await sb.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) return { sent: 0, skipped: "not_signed_in" };
+      try {
+        const res = await fetch("/api/notify", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          body: JSON.stringify({ tripId }),
+        });
+        return (await res.json()) as { sent: number; skipped?: string };
+      } catch {
+        return { sent: 0, skipped: "network" };
+      }
+    },
+    async tripLive(bookingId) {
+      return rpc("trip_live", { p_booking: bookingId });
+    },
+    async shareTrip(bookingId) {
+      return rpc("share_trip", { p_booking: bookingId });
+    },
+    async trackShared(token) {
+      return rpc("track_shared", { p_token: token });
+    },
+    async rateTrip(bookingId, date, stars, tags, comment) {
+      await rpc("rate_trip", { p_booking: bookingId, p_date: date, p_stars: stars, p_tags: tags, p_comment: comment });
+    },
+    async requestRoute(input) {
+      return rpc("request_route", { p: input });
+    },
+    async myRouteRequests() {
+      return rpc("my_route_requests");
+    },
+    async driverRouteRequests(km) {
+      return rpc("driver_route_requests", { p_km: km ?? 6 });
+    },
+    async driverRouteInterest(requestId, note) {
+      await rpc("driver_route_interest", { p_request: requestId, p_note: note ?? null });
+    },
+    async adminRouteRequests() {
+      return rpc("admin_route_requests");
     },
   };
 }

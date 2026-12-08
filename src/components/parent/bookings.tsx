@@ -10,7 +10,7 @@ import { Countdown, EmptyState, ErrorNote, KeyRow, LoadingBlocks, PageTitle, Pan
 import { PriceTable } from "@/components/ops/price-table";
 import { ButtonLink, cn } from "@/components/ui";
 import type { Booking, BookingCard, CancelPreview, Wallet } from "@/lib/data";
-import { formatDate, formatTime, riyadhToday } from "@/lib/domain/dates";
+import { formatDate, formatTime, riyadhToday, riyadhDay, formatStamp } from "@/lib/domain/dates";
 import { formatSar } from "@/lib/domain/money";
 import { errorText, num, t } from "@/lib/format";
 import { href, type Locale } from "@/lib/i18n";
@@ -73,7 +73,7 @@ function BookingRow({ b, m, locale }: { b: BookingCard; m: AppMessages; locale: 
               {driver} · {b.children.map((c) => c.firstName).join(locale === "ar" ? "، " : ", ")}
             </p>
             <p className="mt-0.5 text-xs text-muted">
-              {formatDate(b.firstDate, locale, "short")} – {formatDate(b.lastDate, locale, "short")} · {num(b.bookedDays, locale)} {m.ops.common.days}
+              {formatDate(b.firstDate, locale, "short")} – {formatDate(b.lastDate, locale, "short")} · {t(m.ops.common.daysN, { n: num(b.bookedDays, locale) })}
             </p>
           </div>
         </div>
@@ -96,6 +96,38 @@ function BookingRow({ b, m, locale }: { b: BookingCard; m: AppMessages; locale: 
 }
 
 /* ---- Booking detail ------------------------------------------------------- */
+
+/** Where the booking is: request → driver's answer → payment → trips → done. */
+function StageTrack({ m, locale, bk }: { m: AppMessages; locale: Locale; bk: Booking }) {
+  const G = m.ops.bk.stages;
+  const failed = ["rejected", "expired", "cancelled"].includes(bk.status);
+  const today = riyadhToday();
+  const tripsStarted = bk.dates.some((d) => d.date <= today && d.state !== "cancelled");
+  const steps: { key: string; label: string; at: string | null; done: boolean }[] = [
+    { key: "req", label: G.requested, at: bk.createdAt, done: true },
+    { key: "acc", label: bk.status === "rejected" ? G.rejected : G.accepted, at: bk.respondedAt, done: !!bk.respondedAt },
+    { key: "paid", label: G.paid, at: bk.confirmedAt, done: !!bk.confirmedAt },
+    { key: "trips", label: G.trips, at: null, done: !!bk.confirmedAt && tripsStarted },
+    { key: "done", label: bk.status === "cancelled" ? G.cancelled : bk.status === "expired" ? G.expired : G.completed, at: bk.cancelledAt, done: bk.status === "completed" || failed },
+  ];
+  const current = steps.findIndex((x) => !x.done);
+  return (
+    <ol className="mb-5 grid grid-cols-5 gap-1 rounded-2xl border border-[var(--line)] bg-[var(--card)] p-3 text-center sm:p-4" aria-label={G.title}>
+      {steps.map((x, i) => {
+        const bad = failed && (x.key === "done" || (x.key === "acc" && bk.status === "rejected"));
+        return (
+          <li key={x.key} className="relative flex flex-col items-center gap-1.5" aria-current={i === current ? "step" : undefined}>
+            <span className={cn("relative z-10 grid h-7 w-7 place-items-center rounded-full text-xs font-bold", bad ? "bg-red-500 text-white" : x.done ? "bg-brand-500 text-white" : i === current ? "border-2 border-brand-500 bg-[var(--card)] text-brand-600" : "border border-[var(--line)] bg-[var(--card)] text-muted")}>
+              {bad ? "✕" : x.done ? "✓" : num(i + 1, locale)}
+            </span>
+            <span className={cn("text-[11px] leading-tight sm:text-xs", x.done || i === current ? "font-semibold" : "text-muted")}>{x.label}</span>
+            {x.at && x.done ? <span className="hidden text-[10px] text-muted sm:block">{formatStamp(x.at, locale, false)}</span> : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export function BookingDetailSection({ m, locale }: { m: AppMessages; locale: Locale }) {
   const K = m.ops.bk;
@@ -122,7 +154,9 @@ export function BookingDetailSection({ m, locale }: { m: AppMessages; locale: Lo
       <Link href={href(locale, "/account/bookings")} className="mb-3 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-muted hover:text-[var(--ink)]">
         <IconChevron width={16} height={16} className="rotate-180 rtl:rotate-0" /> {K.title}
       </Link>
-      <PageTitle title={bk.service?.name ?? K.title} subtitle={<span><bdi dir="ltr">{bk.code}</bdi> · {t(K.requestedOn, { date: formatDate(bk.createdAt.slice(0, 10), locale) })}</span>} action={<StatusBadge status={bk.status} label={C.bookingStatus[bk.status]} />} />
+      <PageTitle title={bk.service?.name ?? K.title} subtitle={<span><bdi dir="ltr">{bk.code}</bdi> · {t(K.requestedOn, { date: formatStamp(bk.createdAt, locale) })}</span>} action={<StatusBadge status={bk.status} label={C.bookingStatus[bk.status]} />} />
+
+      <StageTrack m={m} locale={locale} bk={bk} />
 
       {/* What happens next */}
       {bk.status === "pending" ? (
@@ -135,6 +169,9 @@ export function BookingDetailSection({ m, locale }: { m: AppMessages; locale: Lo
         </div>
       ) : null}
       {bk.status === "confirmed" && !bk.endsOn ? <Alert tone="success" className="mb-5">{t(K.confirmed, { date: next ? formatDate(next, locale, "weekday") : "—" })}</Alert> : null}
+      {bk.status === "confirmed" || bk.status === "completed" ? (
+        <ButtonLink href={`${href(locale, "/track")}?b=${bk.id}`} className="mb-5">{m.ops.trip.followTrip}</ButtonLink>
+      ) : null}
       {bk.status === "confirmed" && bk.endsOn ? <Alert tone="warning" className="mb-5">{t(K.endsOn, { date: formatDate(bk.endsOn, locale) })}</Alert> : null}
       {bk.status === "rejected" ? (
         <Alert tone="error" className="mb-5">
@@ -279,7 +316,7 @@ export function BookingDetailSection({ m, locale }: { m: AppMessages; locale: Lo
               <ul className="space-y-2 text-sm">
                 {bk.refunds.map((r) => (
                   <li key={r.id} className="flex items-center justify-between gap-2">
-                    <span>{formatDate(r.createdAt.slice(0, 10), locale)} · {num(r.days, locale)} {m.ops.common.days} · {r.destination === "wallet" ? m.ops.nav.wallet : m.ops.wallet.card}</span>
+                    <span>{formatDate(riyadhDay(r.createdAt), locale)} · {t(m.ops.common.daysN, { n: num(r.days, locale) })} · {r.destination === "wallet" ? m.ops.nav.wallet : m.ops.wallet.card}</span>
                     <Sar h={r.totalH} locale={locale} className="font-medium text-brand-600 dark:text-brand-300" />
                   </li>
                 ))}
@@ -395,7 +432,7 @@ export function WalletSection({ m, locale }: { m: AppMessages; locale: Locale })
                   <span>
                     <span className="font-medium">{W.kinds[e.kind]}</span>
                     <span className="text-muted"> · {e.memo === "demo_balance" ? W.demoTopup : <bdi dir="ltr">{e.memo}</bdi>} · {e.account === "parent_external" ? W.card : m.ops.nav.wallet}</span>
-                    <span className="block text-xs text-muted">{formatDate(e.createdAt.slice(0, 10), locale)}</span>
+                    <span className="block text-xs text-muted">{formatDate(riyadhDay(e.createdAt), locale)}</span>
                   </span>
                   <span className={cn("font-semibold tabular-nums", e.amountH > 0 ? "text-brand-600 dark:text-brand-300" : "")}>
                     {e.amountH > 0 ? "+" : "−"}<Sar h={Math.abs(e.amountH)} locale={locale} />
@@ -415,7 +452,7 @@ export function WalletSection({ m, locale }: { m: AppMessages; locale: Locale })
                   <Link href={`${href(locale, "/invoice")}?id=${i.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] px-3 py-2.5 text-sm hover:border-brand-300">
                     <span>
                       <span className="font-medium">{i.kind === "invoice" ? m.ops.bk.invoice : m.ops.bk.creditNote}</span> <bdi dir="ltr" className="text-muted">{i.number}</bdi>
-                      <span className="block text-xs text-muted"><bdi dir="ltr">{i.bookingCode}</bdi> · {formatDate(i.issuedAt.slice(0, 10), locale)}</span>
+                      <span className="block text-xs text-muted"><bdi dir="ltr">{i.bookingCode}</bdi> · {formatDate(riyadhDay(i.issuedAt), locale)}</span>
                     </span>
                     <Sar h={i.totalH} locale={locale} className="font-semibold" />
                   </Link>

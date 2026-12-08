@@ -38,6 +38,22 @@ const en = {
   },
   home: {
     badge: "Now serving the Eastern Province",
+    purpose: "Safe, reliable transport for children, to and from school.",
+    pay: {
+      title: "Pay the way you already pay",
+      methods: ["mada", "Apple Pay", "Visa", "Mastercard", "STC Pay", "Masar Wallet"],
+      note: "Pick your method at checkout. Nothing is charged until the driver has accepted your booking.",
+    },
+    tiles: {
+      title: "What do you need today?",
+      subtitle: "Pick one and we will show you the drivers who already cover it.",
+      items: [
+        { title: "Daily school run", body: "A seat to school and home again, every school day." },
+        { title: "Lessons and activities", body: "Single trips to tutoring, sport, Quran class or a club." },
+        { title: "Private car", body: "The whole car for your family, with a male or female driver." },
+        { title: "Whole bus", body: "A field trip or an outing, priced by the size of the bus." },
+      ],
+    },
     title: "Safe, verified rides for your children",
     subtitle:
       "Masar links parents with bus and private-car drivers whose identity, licence and vehicle we check before they ever carry a child. Track every trip live, and know the moment your child is picked up and dropped off.",
@@ -107,7 +123,7 @@ const en = {
       items: [
         {
           title: "Drivers we actually check",
-          body: "National ID, a selfie against it, driving licence, police clearance, vehicle registration, insurance and periodic inspection — reviewed by a person before the driver can take a single booking.",
+          body: "National ID, driving licence, police clearance, vehicle registration, insurance and periodic inspection — reviewed by a person before the driver can take a single booking.",
         },
         {
           title: "Live tracking on every trip",
@@ -321,11 +337,11 @@ const en = {
       "Parents put safety before price, and so do we. Here is exactly what we check, what we show you, and who can see what.",
     verificationTitle: "How we verify a driver",
     verificationBody:
-      "No driver can receive a single booking until a person at Masar has reviewed each of these. We check that the name on the licence matches the ID, that the photo matches the selfie, and that nothing has expired.",
+      "No driver can receive a single booking until a person at Masar has reviewed each of these. We check that the name on the licence matches the ID and that nothing has expired.",
     verificationSteps: [
       {
         title: "Identity",
-        body: "National ID or Iqama, front and back, plus a selfie holding it so we can confirm the person applying is the person on the document.",
+        body: "A photo of the national ID or Iqama with its number and expiry date. We match the name against the licence and the account.",
       },
       {
         title: "Right to drive",
@@ -418,6 +434,12 @@ const en = {
     otherTitle: "Other ways to reach us",
     hours: "Sunday to Thursday, 8am to 6pm",
     based: "Eastern Province, Saudi Arabia",
+    phoneLabel: "Call or WhatsApp",
+    phoneNumber: "+966 59 731 3529",
+    whatsappCta: "Open WhatsApp",
+    urgentTitle: "A ride in progress needs help now",
+    urgentText:
+      "Call the number above at any hour while a trip is running. It reaches a person, not a recording, and it is the fastest way to reach the driver.",
   },
   faq: {
     title: "Frequently asked questions",
@@ -428,7 +450,7 @@ const en = {
         items: [
           {
             q: "How do you check that a driver is genuine?",
-            a: "Before a driver can take any booking, a person at Masar reviews their national ID or Iqama with a selfie held against it, their driving licence, a police clearance certificate from the last twelve months, the vehicle registration, insurance and periodic inspection. Buses additionally need a Transport General Authority operating card for educational transport and a first-aid certificate. We also track every expiry date and hide a driver from search if anything lapses.",
+            a: "Before a driver can take any booking, a person at Masar reviews their national ID or Iqama, their driving licence, a police clearance certificate from the last twelve months, the vehicle registration, insurance and periodic inspection. Buses additionally need a Transport General Authority operating card for educational transport and a first-aid certificate. We also track every expiry date and hide a driver from search if anything lapses.",
           },
           {
             q: "Can I ask for a female driver?",
@@ -441,6 +463,22 @@ const en = {
           {
             q: "What does it cost?",
             a: "The driver sets their own daily charge, usually SAR 15 to 25 per child for a round trip. Masar adds a 10% service fee on top, and VAT is applied at the standard rate. Book more than 10 school days and the driver's price drops 5%; more than 20 days and it drops 10%. Every line is shown before you pay.",
+          },
+          {
+            q: "Is the price for one child or for all of my children?",
+            a: "The price you see on a driver's card is for one child, for one school day, and it covers the morning and the afternoon trip together. Each child pays the same daily rate; there is no sibling discount. When you book, you pick the children first, and from that point every figure on the screen — the daily charge, the discount, the VAT, the fee and the total — is the real total for all the children you selected, for all the days you chose.",
+          },
+          {
+            q: "Does the price I first see include VAT and the service fee?",
+            a: "No. The figure on a driver's card is the driver's own daily charge before anything is added, because that is the number drivers compete on. VAT at 15% and the Masar fee of 10% are added at the review step, each on its own line, and the last line is what will actually leave your account. You see all of it before you send the request and again before you pay.",
+          },
+          {
+            q: "Is that one trip or does it include the ride home?",
+            a: "A daily booking is both trips: the ride to school in the morning and the ride home in the afternoon. If you need only one direction — your child comes home with you, say — choose the one-way option when you book and the daily charge drops accordingly.",
+          },
+          {
+            q: "This is a website, not an app. How do the alerts reach me?",
+            a: "Three ways, and you do not need to install anything. Every alert is emailed to you, so it arrives wherever you read your mail. If you allow browser notifications once, alerts also appear on your phone's lock screen like any app. And while you have the tracking page open, the map and the timeline update by themselves. SMS to your mobile is built and switches on at launch.",
           },
           {
             q: "What happens if the driver cannot come one day?",
@@ -457,6 +495,40 @@ const en = {
           {
             q: "What if I need to cancel?",
             a: "Cancel at any time. You are refunded the driver's price for unused days beyond a one-week notice period, which protects the driver's income. If Masar or the driver ends the booking instead, you are refunded in full including the fee.",
+          },
+        ],
+      },
+      {
+        title: "Inside the vehicle",
+        items: [
+          {
+            q: "Is there a camera in the vehicle?",
+            a: "Many of our buses have interior cameras, and the driver's page says so for each vehicle alongside the air conditioning, the seat belts and the attendant. Where a camera is fitted, the footage is recorded and kept by the driver for the operator's own safety records. Parents cannot watch a live feed. We think a live video stream into parents' phones would need consent from every family on the bus and a strict rule on who may watch, so it is on our roadmap rather than in the service today.",
+          },
+          {
+            q: "Is anyone with the driver to look after young children?",
+            a: "On a bus, yes, where the driver offers it: the driver's page shows whether a female attendant rides with the vehicle, and the price of that attendant if it is charged separately. Several mothers told us an adult sitting with the children mattered more to them than a camera did. A private car carries the driver alone, which is why a female driver can be chosen for a daughter.",
+          },
+          {
+            q: "Who is liable if something happens on the way?",
+            a: "The driver carries the vehicle insurance, and we check that the policy is valid and in date before they can accept a single booking; the cover is hidden from search the moment it lapses. The driver is responsible for the children from the moment a child boards until the child is handed over at the other end, and the app records both moments with a time. Masar's own responsibility is for the service: verifying the driver, holding your money, refunding you and settling disputes.",
+          },
+        ],
+      },
+      {
+        title: "Delays, waiting and absences",
+        items: [
+          {
+            q: "How long does the driver wait if my child is late?",
+            a: "Three minutes at the pickup point. The driver taps to say they have arrived, you get the alert, and the clock starts. After three minutes the driver may leave so the other children are not late for school, and the day is marked as missed rather than refunded. If you know in advance, mark your child absent the night before and no one waits at all.",
+          },
+          {
+            q: "What if the driver is late, or does not come?",
+            a: "You are told as soon as the driver's estimated arrival moves by more than five minutes, with the new time on the tracking page. If the driver cancels the day, you are refunded that day in full including the Masar fee, the money reaches your wallet at once, and we show you drivers free on the same route so you can arrange a replacement. Repeated lateness shows on the driver's punctuality record, which parents can see.",
+          },
+          {
+            q: "Where does Masar operate?",
+            a: "The Eastern Province: Dammam, Khobar, Dhahran, Al-Ahsa, Qatif and Jubail. A booking can start in one of those cities and end in another, so a child living in Khobar can attend school in Dhahran. We do not yet carry children between regions — Dammam to Riyadh, for example — and we will open new regions only once there are enough verified drivers there to be reliable.",
           },
         ],
       },
@@ -488,6 +560,14 @@ const en = {
     ],
   },
   legal: {
+    audienceTitle: "Who these terms apply to",
+    audienceAll: "All",
+    audienceParent: "For parents",
+    audienceDriver: "For drivers",
+    audienceNote: "A reviewer told us the parent and driver rules read as one block. Pick a side and the page shows only what binds that side, plus the rules that bind both.",
+    bindsBoth: "Applies to parents and drivers",
+    bindsParent: "Applies to parents",
+    bindsDriver: "Applies to drivers",
     updated: "Last updated",
     demoBanner:
       "Masar is in its demo phase. These terms describe how the service works.",
@@ -537,40 +617,49 @@ const en = {
       sections: [
         {
           title: "What Masar is",
+          audience: "both" as const,
           body: "Masar is a platform that connects parents with independent bus and private-car drivers. We verify drivers and their vehicles before they can accept bookings, but drivers are self-employed operators and are not employees or agents of Masar. The transport contract is between the parent and the driver.",
         },
         {
           title: "Who may use it",
+          audience: "both" as const,
           body: "Parents must be adults acting for children in their care. Drivers must be at least 25 years old, hold a valid Saudi driving licence of the correct class, provide a police clearance certificate issued within the last twelve months, and keep their vehicle registration, insurance and periodic inspection valid. Bus drivers must additionally hold a Transport General Authority operating card covering educational transport.",
         },
         {
           title: "Bookings",
+          audience: "parent" as const,
           body: "A booking request is an offer to the driver, who may accept or reject it. Seats are held while the driver decides and while payment is outstanding, and are released automatically if either deadline passes. A booking is confirmed once payment is complete.",
         },
         {
           title: "Prices and the Masar fee",
+          audience: "both" as const,
           body: "Drivers set their own prices. Masar adds a service fee of 10% of the driver's price, which the parent pays on top, and VAT is applied at the rate in force. All lines are shown before payment. Long-term discounts are applied to the driver's price before the fee and VAT are calculated.",
         },
         {
           title: "Changes and cancellations",
+          audience: "parent" as const,
           body: "Parents may cancel or change a booking subject to the cancellation policy. Drivers may change their working hours but not in a way that breaks a booking they have already accepted; where a change is unavoidable, affected parents are asked to agree or are refunded. Repeated last-minute cancellations by a driver affect their standing on the platform and may lead to removal.",
         },
         {
           title: "Conduct",
+          audience: "both" as const,
           body: "Drivers must carry no more children than the vehicle is licensed for, follow the agreed route and times, and behave appropriately with children at all times. Parents must have children ready at the agreed time and inform the driver of an absence as early as they can. Masar may suspend or remove any account that puts a child at risk.",
         },
         {
           title: "Disputes",
+          audience: "both" as const,
           body: "Either side may raise a dispute through the platform. We review the trip record, including GPS and timings, hear both sides, and decide. Outcomes may include a partial or full refund, a credit, compensation, a warning, suspension or removal.",
         },
         {
           title: "Liability",
+          audience: "both" as const,
           body: "Masar is responsible for operating the platform and for verifying drivers' documents as described. Masar does not drive the vehicles and is not liable for the acts of independent drivers beyond what the law requires. Nothing in these terms limits liability that cannot be limited by law.",
         },
       ],
     },
     refunds: {
       title: "Cancellation and refund policy",
+          audience: "parent" as const,
       intro:
         "What you get back depends on who ends the booking. The rules below are applied the same way every time, and the exact amount is always shown before you confirm.",
       tableHeads: ["Who ends it", "Driver's price", "Masar 10% fee"],
@@ -600,18 +689,22 @@ const en = {
       sections: [
         {
           title: "Absences",
+          audience: "parent" as const,
           body: "Mark your child absent at least 12 hours before pickup and that trip is credited back to you. The seat is released so the driver can use it. Later than that, the trip is charged, because the driver has already planned the route around your child.",
         },
         {
           title: "If a driver cannot come",
+          audience: "parent" as const,
           body: "Those trips are refunded in full, including the Masar fee, and the money reaches your Masar wallet immediately so you can book a replacement for the same day without waiting for a card refund. You can take the refund back to your card instead if you prefer.",
         },
         {
           title: "Why the fee is kept when you cancel",
+          audience: "parent" as const,
           body: "The service fee covers the work Masar has already done: verifying the driver, matching the route, holding the seat and handling the payment. When the driver or Masar ends the booking, that work has not delivered what you paid for, so the fee goes back too.",
         },
         {
           title: "How long a refund takes",
+          audience: "parent" as const,
           body: "A refund to your Masar wallet is immediate. A refund to a card or bank account usually takes a few working days, depending on your bank.",
         },
       ],

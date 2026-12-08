@@ -338,8 +338,6 @@ export function LocationEditor({
         <Field
           label={L.nationalAddress}
           hint={L.nationalAddressHint}
-          optional
-          optionalText={m.common.optional}
           error={err("nationalAddress")}
         >
           {(p) => (
