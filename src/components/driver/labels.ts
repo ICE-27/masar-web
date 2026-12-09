@@ -39,9 +39,15 @@ export function isBusOnlyDoc(kind: DocKind): boolean {
   return BUS_ONLY_DOCS.includes(kind);
 }
 
-export type WizardSection = "account" | "identity" | "vehicle" | "pricing" | "payout" | "hours" | "review";
+export type WizardSection = "account" | "identity" | "vehicle" | "pricing" | "payout" | "review";
 /** The 7 steps of the driver application (the licence is asked with the vehicle, since the vehicle decides its type). */
-export const SECTIONS: WizardSection[] = ["account", "identity", "vehicle", "pricing", "payout", "hours", "review"];
+/**
+ * "Hours" used to sit between payout and review. A driver declares when they
+ * drive by publishing a route, so asking for a weekly window first asked for
+ * the same thing twice — and then refused the route when the two disagreed.
+ * See migration 0009.
+ */
+export const SECTIONS: WizardSection[] = ["account", "identity", "vehicle", "pricing", "payout", "review"];
 
 export const SECTION_DOCS: Partial<Record<WizardSection, DocKind[]>> = {
   account: ["profile_photo"],
@@ -66,7 +72,6 @@ export function missingSections(app: DriverApplication): { section: WizardSectio
   push("vehicle", !d.licenceNumber || !d.licenceType || !d.licenceExpiry || !v || !v.seats || !v.plateDigits || !v.plateLetters || !v.make);
   if (!app.pricing.some((p) => p.enabled)) out.push({ section: "pricing", docs: [] });
   if (!d.iban || !d.accountHolder) out.push({ section: "payout", docs: [] });
-  if (!app.hours.length && !app.futureHours.length) out.push({ section: "hours", docs: [] });
   return out;
 }
 

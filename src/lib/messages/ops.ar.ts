@@ -501,7 +501,7 @@ const opsAr: OpsMessages = {
     title: "خدماتك",
     subtitle: "كل خدمة رحلة ثابتة يحجزها أولياء الأمور.",
     tabServices: "المسارات",
-    tabAvailability: "ساعات العمل والأيام المستثناة",
+    tabAvailability: "الأيام المستثناة والمقاعد",
     tabsLabel: "عرض الخدمات",
     new: "خدمة جديدة",
     edit: "تعديل الخدمة",
@@ -588,7 +588,6 @@ const opsAr: OpsMessages = {
     preview: "سعرك {price} · يضيف مسار ١٠٪ ({fee}) · يدفع ولي الأمر {total} + الضريبة · تستلم {price}",
     save: "حفظ الخدمة",
     publish: "نشر الخدمة",
-    outsideHours: "هذه الأوقات خارج ساعات عملك في: {days}. غيّر الأوقات أو ساعات العمل أولًا.",
     conflictTitle: "هذا التغيير يمس رحلات محجوزة",
     conflictText: "لا تتغير الحجوزات المؤكدة دون أولياء الأمور. اختر ما تريد:",
     confirmedList: "الحجوزات المؤكدة المتأثرة",
@@ -602,7 +601,7 @@ const opsAr: OpsMessages = {
 
   sch: {
     title: "الجدول",
-    subtitle: "ساعاتك الأسبوعية وإجازاتك ومقاعد كل يوم.",
+    subtitle: "إجازاتك ومقاعد كل يوم.",
     hours: "الساعات الأسبوعية",
     saveHours: "حفظ الساعات",
     hoursSaved: "حُفظت الساعات، وتسري من {date}.",

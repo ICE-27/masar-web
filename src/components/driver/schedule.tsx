@@ -7,19 +7,22 @@ import { IconTrash } from "@/components/icons";
 import { MonthCalendar } from "@/components/ops/month-calendar";
 import { ErrorNote, LoadingBlocks, PageTitle, Panel, SwitchRow, useLoad } from "@/components/ops/bits";
 import { cn } from "@/components/ui";
-import type { CalendarDay, ConflictReport, HoursRow } from "@/lib/data";
+import type { CalendarDay, ConflictReport } from "@/lib/data";
 import { addDays, addMonths, formatDate, riyadhToday, startOfMonth } from "@/lib/domain/dates";
 import { errorText, num, t } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
 import { ConflictDialog, conflictFrom } from "./conflict-dialog";
-import { HoursEditor, hoursProblems } from "./hours-editor";
 
 /**
- * Hours, days off and the per-date calendar. Drivers told us a separate
- * "Schedule" page next to "Services" read as the same thing twice, so these
- * panels now live under a tab on the Services page and this component carries
- * no page title of its own.
+ * Days off and the per-date calendar. Drivers told us a separate "Schedule"
+ * page next to "Services" read as the same thing twice, so these panels live
+ * under a tab on the Services page and this component carries no page title
+ * of its own.
+ *
+ * A weekly working-hours editor used to head this tab. It said nothing the
+ * routes did not already say, and saving a route was refused when the two
+ * disagreed, so the hours are derived from the routes now (migration 0009).
  */
 export function AvailabilityPanels({ m, locale }: { m: AppMessages; locale: Locale }) {
   const { backend } = useAuth();
@@ -29,7 +32,6 @@ export function AvailabilityPanels({ m, locale }: { m: AppMessages; locale: Loca
   const approved = app.data.driver.status === "approved";
   return (
     <div className="space-y-6">
-      <HoursPanel m={m} locale={locale} initial={app.data.hours} future={app.data.futureHours} approved={approved} onSaved={app.reload} />
       {approved ? <DaysOffPanel m={m} locale={locale} /> : null}
       {approved ? <CalendarPanel m={m} locale={locale} /> : null}
     </div>
@@ -46,75 +48,6 @@ export function ScheduleSection({ m, locale }: { m: AppMessages; locale: Locale 
   );
 }
 
-function HoursPanel({ m, locale, initial, future, approved, onSaved }: { m: AppMessages; locale: Locale; initial: HoursRow[]; future: (HoursRow & { validFrom: string })[]; approved: boolean; onSaved: () => void }) {
-  const S = m.ops.sch;
-  const { backend } = useAuth();
-  const [hours, setHours] = useState<HoursRow[]>(initial);
-  const tomorrow = addDays(riyadhToday(), 1);
-  const [from, setFrom] = useState(tomorrow);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<ConflictReport | null>(null);
-
-  async function save(applyFrom = from) {
-    setError(null);
-    setNotice(null);
-    if (hoursProblems(hours).length) {
-      setError(m.ops.dw.hours.overlap);
-      return;
-    }
-    setBusy(true);
-    try {
-      await backend.saveHours(hours, approved ? applyFrom : null);
-      setConflict(null);
-      setNotice(t(S.hoursSaved, { date: formatDate(approved ? applyFrom : riyadhToday(), locale) }));
-      onSaved();
-    } catch (e) {
-      const c = conflictFrom(e);
-      if (c) setConflict(c);
-      else setError(errorText(m, e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Panel title={S.hours}>
-      {future.length ? (
-        <Alert tone="info" className="mb-4">
-          {t(S.hoursSaved, { date: formatDate(future[0].validFrom, locale) })}
-        </Alert>
-      ) : null}
-      <HoursEditor m={m} locale={locale} value={hours} onChange={setHours} />
-      <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
-        {approved ? (
-          <Field label={S.applyFrom} className="w-48">
-            {(p) => <Input {...p} type="date" min={tomorrow} value={from} onChange={(e) => setFrom(e.target.value)} />}
-          </Field>
-        ) : (
-          <span />
-        )}
-        <button type="button" disabled={busy} onClick={() => save()} className="min-h-12 rounded-full bg-brand-500 px-6 font-semibold text-white hover:bg-brand-600 disabled:opacity-60">
-          {busy ? m.common.saving : S.saveHours}
-        </button>
-      </div>
-      {error ? <Alert tone="error" className="mt-4">{error}</Alert> : null}
-      {notice ? <Alert tone="success" className="mt-4">{notice}</Alert> : null}
-      <ConflictDialog
-        m={m}
-        locale={locale}
-        report={conflict}
-        busy={busy}
-        onClose={() => setConflict(null)}
-        onApplyFrom={(d) => {
-          setFrom(d);
-          void save(d);
-        }}
-      />
-    </Panel>
-  );
-}
 
 function DaysOffPanel({ m, locale }: { m: AppMessages; locale: Locale }) {
   const S = m.ops.sch;

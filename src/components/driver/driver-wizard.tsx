@@ -11,7 +11,7 @@ import { StepAccount } from "@/components/parent/wizard";
 import { PhoneVerify } from "@/components/parent/phone-verify";
 import { ButtonLink, cn } from "@/components/ui";
 import { parseNationalAddress } from "@/lib/places";
-import type { ApplicationPatch, DocKind, DriverApplication, HoursRow, PriceRowState, Vehicle } from "@/lib/data";
+import type { ApplicationPatch, DocKind, DriverApplication, PriceRowState, Vehicle } from "@/lib/data";
 import { addDays, riyadhToday } from "@/lib/domain/dates";
 import { formatSar, parseSar, sarInput } from "@/lib/domain/money";
 import { typesForVehicle, type ServiceType } from "@/lib/domain/pricing";
@@ -36,7 +36,6 @@ import { href, type Locale } from "@/lib/i18n";
 import { useNavigate } from "@/lib/nav";
 import type { AppMessages } from "@/lib/messages/app.en";
 import { formatSaudiMobile, toAsciiDigits } from "@/lib/validation";
-import { HoursEditor, hoursProblems } from "./hours-editor";
 import { CITIES, CITIES_AR, COLORS, COLORS_AR, NATIONALITIES, NATIONALITIES_AR, SECTIONS, docLabel, missingSections, type WizardSection } from "./labels";
 
 export function DriverWizard({ locale, m }: { locale: Locale; m: AppMessages }) {
@@ -53,7 +52,9 @@ export function DriverWizard({ locale, m }: { locale: Locale; m: AppMessages }) 
       .driverApplication()
       .then((a) => {
         setApp(a);
-        setStep((s) => s ?? (a.driver.status === "action_needed" ? 7 : Math.min(7, Math.max(1, a.driver.wizardStep))));
+        // Clamped to SECTIONS, so a driver whose saved step was the old
+        // seven-step run (hours before review) lands on review, not nowhere.
+        setStep((s) => s ?? (a.driver.status === "action_needed" ? SECTIONS.length : Math.min(SECTIONS.length, Math.max(1, a.driver.wizardStep))));
       })
       .catch(setError);
   }, [status, profile, backend]);
@@ -129,8 +130,9 @@ export function DriverWizard({ locale, m }: { locale: Locale; m: AppMessages }) 
   };
 
   const common = { m, locale, app, setApp, onLater: later };
+  const maxReached = Math.min(SECTIONS.length, Math.max(app.driver.wizardStep, step));
   return (
-    <Shell m={m} locale={locale} step={step} onStep={(n) => (n <= Math.max(app.driver.wizardStep, step) ? go(n) : undefined)} maxStep={Math.max(app.driver.wizardStep, step)}>
+    <Shell m={m} locale={locale} step={step} onStep={(n) => (n <= maxReached ? go(n) : undefined)} maxStep={maxReached}>
       {st === "action_needed" ? (
         <Alert tone="warning" title={m.ops.common.driverStatus.action_needed} className="mb-6">
           <p>{D.status.actionText}</p>
@@ -142,8 +144,7 @@ export function DriverWizard({ locale, m }: { locale: Locale; m: AppMessages }) 
       {step === 3 ? <StepVehicle {...common} onSave={(p) => save(p, 4)} back={() => go(2)} /> : null}
       {step === 4 ? <StepPricing {...common} onSave={(p) => save(p, 5)} back={() => go(3)} /> : null}
       {step === 5 ? <StepPayout {...common} onSave={(p) => save(p, 6)} back={() => go(4)} /> : null}
-      {step === 6 ? <StepHours {...common} onSave={(p) => save(p, 7)} back={() => go(5)} /> : null}
-      {step === 7 ? <StepReview {...common} goTo={go} back={() => go(6)} /> : null}
+      {step === 6 ? <StepReview {...common} goTo={go} back={() => go(5)} /> : null}
     </Shell>
   );
 }
@@ -1182,25 +1183,6 @@ function StepPayout({ m, locale, app, onSave, onLater, back }: StepProps) {
 
 /* ---- 6: hours ------------------------------------------------------------- */
 
-function StepHours({ m, locale, app, onSave, onLater, back }: StepProps) {
-  const H = m.ops.dw.hours;
-  const [hours, setHours] = useState<HoursRow[]>(
-    app.hours.length ? app.hours : [0, 1, 2, 3, 4].flatMap((d) => [{ dow: d, startMin: 360, endMin: 480 }, { dow: d, startMin: 750, endMin: 930 }]),
-  );
-  const ok = hours.length > 0 && !hoursProblems(hours).length;
-  const { busy, error, submit } = useSubmit(m, async () => {
-    if (!hours.length) fail(errorText(m, "hours_required"));
-    if (hoursProblems(hours).length) fail(H.overlap);
-    await onSave({ hours });
-  });
-  return (
-    <form onSubmit={submit} noValidate>
-      <Header title={H.title} subtitle={H.subtitle} />
-      <HoursEditor m={m} locale={locale} value={hours} onChange={setHours} />
-      <Footer m={m} busy={busy} error={error} back={back} onLater={() => onLater(ok ? { hours } : {})} />
-    </form>
-  );
-}
 
 /* ---- 7: review and submit ------------------------------------------------- */
 
@@ -1291,7 +1273,6 @@ function StepReview({ m, locale, app, setApp, goTo, back }: Omit<StepProps, "onS
             .join(" · ") || "—"}
         </Row>
         <Row section="payout">{d.iban ? `${d.bankName ?? ""} · ${d.iban.slice(0, 4)} •••• ${d.iban.slice(-4)}` : "—"}</Row>
-        <Row section="hours">{app.hours.length ? t(m.ops.common.daysN, { n: num(new Set(app.hours.map((h) => h.dow)).size, locale) }) : "—"}</Row>
       </div>
       {/* A reviewer read "13/13" as a bug, because a car needs 11. The count is
           right — a bus adds two — so the line now says which list applies. */}

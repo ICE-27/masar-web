@@ -504,7 +504,7 @@ const opsEn = {
     title: "Your services",
     subtitle: "Each service is a route parents can book.",
     tabServices: "Routes",
-    tabAvailability: "Hours & days off",
+    tabAvailability: "Days off & seats",
     tabsLabel: "Services view",
     new: "New service",
     edit: "Edit service",
@@ -591,7 +591,6 @@ const opsEn = {
     preview: "Your price {price} · Masar adds 10% ({fee}) · Parent pays {total} + VAT · You receive {price}",
     save: "Save service",
     publish: "Publish service",
-    outsideHours: "These times are outside your working hours on: {days}. Change the times or your hours first.",
     conflictTitle: "This change affects booked trips",
     conflictText: "Confirmed bookings are never changed without the parents. Choose what to do:",
     confirmedList: "Confirmed bookings affected",
@@ -605,7 +604,7 @@ const opsEn = {
 
   sch: {
     title: "Schedule",
-    subtitle: "Your weekly hours, days off and seats for each date.",
+    subtitle: "Your days off and the seats you offer on each date.",
     hours: "Weekly hours",
     saveHours: "Save hours",
     hoursSaved: "Hours saved. They apply from {date}.",

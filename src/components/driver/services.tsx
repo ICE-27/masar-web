@@ -537,11 +537,7 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
     } catch (e) {
       const c = conflictFrom(e);
       if (c) setConflict(c);
-      else if (e && typeof e === "object" && "code" in e && (e as { code: string }).code === "outside_hours") {
-        const names = weekdayNames(locale, "long");
-        const det = String((e as { detail?: string }).detail ?? "").split(",").filter(Boolean).map((d) => names[Number(d)]);
-        setError(t(S.outsideHours, { days: det.join(locale === "ar" ? "، " : ", ") }));
-      } else setError(errorText(m, e));
+      else setError(errorText(m, e));
     } finally {
       setBusy(false);
     }
