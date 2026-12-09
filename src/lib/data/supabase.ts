@@ -14,6 +14,7 @@ import type {
   ProfilePatch,
 } from "./types";
 import { DataError, MEDIA_KINDS } from "./types";
+import { shapeSearchData, shapeServiceDetail } from "./shape";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows are mapped explicitly below */
 
@@ -469,10 +470,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
 
     async searchServices(params) {
-      return rpc("search_services", { p: params ?? {} });
+      return shapeSearchData(await rpc("search_services", { p: params ?? {} }));
     },
     async getService(id) {
-      return rpc("get_service", { p_id: id });
+      return shapeServiceDetail(await rpc("get_service", { p_id: id }));
     },
     async quoteBooking(input) {
       return rpc("quote_booking", { p: input });

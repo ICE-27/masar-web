@@ -10,7 +10,7 @@ import { EmptyState, ErrorNote, LoadingBlocks, PageTitle, Panel, StatusBadge, Sw
 import { cn } from "@/components/ui";
 import type { DriverApplication, ServiceInput, ServiceRecord, Stop } from "@/lib/data";
 import { formatTime, parseTime, timeInput, weekdayNames } from "@/lib/domain/dates";
-import { pathLengthM, pathProject, type District, type Path } from "@/lib/domain/geo";
+import { pathLengthM, pathProject, resolveDistrict, type District, type Path } from "@/lib/domain/geo";
 import { parseSar, sarInput } from "@/lib/domain/money";
 import { errorText, localized, num, t } from "@/lib/format";
 import type { LatLng, PlaceResult } from "@/lib/geo";
@@ -157,6 +157,41 @@ const CITY_CENTRES: Record<string, LatLng> = {
   Jubail: { lat: 27.0046, lng: 49.646 },
   "Al Ahsa": { lat: 25.383, lng: 49.5868 },
 };
+/** A small square action on a route row: place again, reorder, remove. */
+function RowButton({
+  label,
+  children,
+  onClick,
+  disabled = false,
+  danger = false,
+  armed = false,
+}: {
+  label: string;
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+  armed?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={armed || undefined}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-muted disabled:opacity-30",
+        armed ? "border-brand-500 bg-brand-500 text-white" : "border-transparent hover:border-[var(--line)]",
+        danger && !armed && "hover:border-red-200 hover:text-red-600",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 function nearestCity(p: LatLng): string {
   let best = "Khobar";
   let bestD = Infinity;
@@ -205,7 +240,6 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
   const [days, setDays] = useState<number[]>([0, 1, 2, 3, 4]);
   const [outbound, setOutbound] = useState(true);
   const [ps, setPs] = useState(375);
-  const [pe, setPe] = useState(405);
   const [ar, setAr] = useState(420);
   const [ret, setRet] = useState(true);
   const [rd, setRd] = useState(795);
@@ -248,7 +282,6 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
       setDays(s.schedule.days);
       setOutbound(s.schedule.outbound);
       setPs(s.schedule.pickupStartMin ?? 375);
-      setPe(s.schedule.pickupEndMin ?? 405);
       setAr(s.schedule.arriveMin ?? 420);
       setRet(s.schedule.returnTrip);
       setRd(s.schedule.returnDepartMin ?? 795);
@@ -340,15 +373,29 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reach, nearDistricts, pointsKey]);
 
+  /**
+   * What to call a point the driver dropped on the map. The destination used
+   * to need a name typed into a box of its own; the nearest district and city
+   * supply one instead, so parents still read a place rather than a pair of
+   * coordinates.
+   */
+  function placeLabel(p: LatLng): string {
+    const d = resolveDistrict(districts.data ?? [], p);
+    const city = nearestCity(p);
+    const cityName = locale === "ar" ? CITIES_AR[city] ?? city : city;
+    if (d) return `${locale === "ar" ? d.nameAr : d.nameEn} · ${cityName}`;
+    return `${cityName} ${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}`;
+  }
+
   function place(p: LatLng, label?: string) {
     if (mode === "start") {
       setStart(p);
       setMode(null);
     } else if (mode === "stop") {
-      setStops((s) => [...s, { lat: p.lat, lng: p.lng, ...(label ? { label } : {}) }]);
+      setStops((s) => [...s, { lat: p.lat, lng: p.lng, label: label ?? placeLabel(p) }]);
     } else if (mode === "dest") {
       setDestId("");
-      setCustom((c) => ({ name: label ?? c?.name ?? "", lat: p.lat, lng: p.lng }));
+      setCustom({ name: label ?? placeLabel(p), lat: p.lat, lng: p.lng });
       setMode(null);
     }
   }
@@ -391,7 +438,7 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
       setCustom(null);
     } else {
       setDestId("");
-      setCustom({ name: r.id === "coords" ? "" : r.title, lat: r.lat, lng: r.lng });
+      setCustom({ name: r.id === "coords" ? placeLabel(r) : r.title, lat: r.lat, lng: r.lng });
     }
     setFocus({ lat: r.lat, lng: r.lng, key: Date.now() });
   }
@@ -402,7 +449,7 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
     if (!start) return S.routeHelp;
     if (!accepts) return `${S.accepts}: ${m.errors.fixBelow}`;
     if (!days.length) return errorText(m, "dates_required");
-    if (outbound && !(ps <= pe && pe <= ar)) return m.errors.fixBelow;
+    if (outbound && !(ps < ar)) return m.errors.fixBelow;
     if (ret && !(rd < re)) return m.errors.fixBelow;
     if (!outbound && !ret) return m.errors.fixBelow;
     const rows = priceFormsToRows(forms);
@@ -435,7 +482,9 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
         days: [...days].sort(),
         outbound,
         pickupStartMin: outbound ? ps : null,
-        pickupEndMin: outbound ? pe : null,
+        // The pickup round closes when the vehicle arrives; parents still
+        // see an estimated time for their own stop along the way.
+        pickupEndMin: outbound ? ar : null,
         arriveMin: outbound ? ar : null,
         returnTrip: ret,
         returnDepartMin: ret ? rd : null,
@@ -458,10 +507,6 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
 
   async function save(applyFrom?: string) {
     setError(null);
-    if (!destId && custom && custom.name.trim().length < 3) {
-      setError(`${S.destName}: ${m.errors.fixBelow}`);
-      return;
-    }
     const check = build(destId || (custom ? "pending" : ""));
     if (typeof check === "string") {
       setError(check);
@@ -472,7 +517,9 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
       let destinationId = destId;
       if (!destinationId && custom) {
         // A new place the driver typed or picked on the map becomes a Masar destination
-        const n = custom.name.trim();
+        // Named from the search result, or from the nearest district: the
+        // driver no longer types this in.
+        const n = custom.name.trim() || placeLabel(custom);
         const d = await backend.addDestination({ nameEn: n, nameAr: n, kind: kind === "school" ? "school" : "other", city: nearestCity(custom), lat: custom.lat, lng: custom.lng });
         destinationId = d.id;
         setDestId(d.id);
@@ -578,9 +625,11 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
             />
           </div>
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            {modeBtn("start", S.setStart)}
+            {/* Only what is still missing, so there are two buttons to read
+                instead of three once the start and destination are placed. */}
+            {!start ? modeBtn("start", S.setStart) : null}
             {modeBtn("stop", <><IconPlus width={14} height={14} className="me-1 inline" /> {S.addStop}</>, !start)}
-            {modeBtn("dest", S.setDest)}
+            {!dest ? modeBtn("dest", S.setDest) : null}
             {mode ? <span className="text-sm font-medium text-accent-700 dark:text-accent-300">{S.clickMap}</span> : null}
             {routing ? <IconSpinner className="text-brand-500" /> : null}
           </div>
@@ -599,46 +648,57 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
             />
           </div>
           {routeFailed ? <p className="mt-2 text-xs text-muted">{S.roadFailed}</p> : null}
+          {/* The route as a list: every point says whether it is set, can be
+              placed again, and can be removed — the start and the destination
+              included, which previously could only be replaced, never cleared. */}
           <ol className="mt-4 space-y-2">
-            {start ? (
-              <li className="flex items-center gap-3 text-sm">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-500 text-xs font-bold text-white">●</span>
-                <span className="flex-1">{S.start}</span>
-              </li>
-            ) : null}
+            <li className="flex items-center gap-2 text-sm">
+              <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold", start ? "bg-brand-500 text-white" : "border-2 border-dashed border-[var(--line)] text-muted")}>●</span>
+              <span className={cn("min-w-0 flex-1", start ? "" : "text-muted")}>
+                {S.start}
+                {start ? <span className="text-muted"> · {placeLabel(start)}</span> : <span className="text-muted"> · {S.notSet}</span>}
+              </span>
+              <RowButton label={start ? S.placeAgain : S.setStart} armed={mode === "start"} onClick={() => setMode(mode === "start" ? null : "start")}>
+                <IconRoute width={15} height={15} />
+              </RowButton>
+              {start ? (
+                <RowButton label={S.removeStart} danger onClick={() => { setStart(null); setMode(null); }}>
+                  <IconTrash width={15} height={15} />
+                </RowButton>
+              ) : null}
+            </li>
             {stops.map((s, i) => (
               <li key={i} className="flex items-center gap-2 text-sm">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-brand-500 text-xs font-bold text-brand-700 dark:text-brand-200">{num(i + 1, locale)}</span>
                 <Input
                   aria-label={t(S.stop, { n: num(i + 1, locale) })}
-                  className="min-h-10 flex-1 py-1.5"
+                  className="min-h-10 min-w-0 flex-1 py-1.5"
                   value={s.label ?? ""}
-                  placeholder={t(S.stop, { n: num(i + 1, locale) })}
+                  placeholder={placeLabel(s) || t(S.stop, { n: num(i + 1, locale) })}
                   onChange={(e) => setStops((x) => x.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)))}
                 />
-                <button type="button" aria-label={S.moveUp} disabled={i === 0} onClick={() => setStops((x) => { const n = [...x]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; })} className="h-10 w-10 rounded-full text-muted disabled:opacity-30">↑</button>
-                <button type="button" aria-label={S.moveDown} disabled={i === stops.length - 1} onClick={() => setStops((x) => { const n = [...x]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; return n; })} className="h-10 w-10 rounded-full text-muted disabled:opacity-30">↓</button>
-                <button type="button" aria-label={S.removeStop} onClick={() => setStops((x) => x.filter((_, j) => j !== i))} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:text-red-600">
-                  <IconTrash width={16} height={16} />
-                </button>
+                <RowButton label={S.moveUp} disabled={i === 0} onClick={() => setStops((x) => { const n = [...x]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; })}>↑</RowButton>
+                <RowButton label={S.moveDown} disabled={i === stops.length - 1} onClick={() => setStops((x) => { const n = [...x]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; return n; })}>↓</RowButton>
+                <RowButton label={S.removeStop} danger onClick={() => setStops((x) => x.filter((_, j) => j !== i))}>
+                  <IconTrash width={15} height={15} />
+                </RowButton>
               </li>
             ))}
-            {dest ? (
-              <li className="flex items-center gap-3 text-sm">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-400 text-brand-950"><IconPin width={14} height={14} /></span>
-                <span className="flex-1 font-medium">{known ? (locale === "ar" ? known.nameAr : known.nameEn) : dest.name || S.destination}</span>
-              </li>
-            ) : null}
+            <li className="flex items-center gap-2 text-sm">
+              <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full", dest ? "bg-accent-400 text-brand-950" : "border-2 border-dashed border-[var(--line)] text-muted")}><IconPin width={14} height={14} /></span>
+              <span className={cn("min-w-0 flex-1", dest ? "font-medium" : "text-muted")}>
+                {dest ? (known ? (locale === "ar" ? known.nameAr : known.nameEn) : dest.name || placeLabel(dest)) : `${S.destination} · ${S.notSet}`}
+              </span>
+              <RowButton label={dest ? S.placeAgain : S.setDest} armed={mode === "dest"} onClick={() => setMode(mode === "dest" ? null : "dest")}>
+                <IconRoute width={15} height={15} />
+              </RowButton>
+              {dest ? (
+                <RowButton label={S.removeDest} danger onClick={() => { setDestId(""); setCustom(null); setMode(null); }}>
+                  <IconTrash width={15} height={15} />
+                </RowButton>
+              ) : null}
+            </li>
           </ol>
-          {/* Naming a place the driver dropped themselves, so parents see a
-              real destination name rather than coordinates. */}
-          {!known && custom ? (
-            <div className="mt-4 max-w-md">
-              <Field label={S.destName} hint={S.destPicked}>
-                {(p) => <Input {...p} maxLength={120} value={custom.name} onChange={(e) => setCustom((c) => (c ? { ...c, name: e.target.value } : c))} />}
-              </Field>
-            </div>
-          ) : null}
           {!dest ? <p className="mt-4 text-sm text-accent-700 dark:text-accent-300">{S.destinationHint}</p> : null}
           {points.length > 1 ? (
             <p className="mt-3 text-sm text-muted">
@@ -703,15 +763,13 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
           <div className="mt-5 grid gap-5 lg:grid-cols-2">
             <div className="rounded-2xl border border-[var(--line)] p-4">
               <SwitchRow label={S.outbound} checked={outbound} onChange={setOutbound} />
+              {/* "until" used to sit between these two. Drivers read it as a
+                  third time to invent: the pickup round runs from the first
+                  pickup to the arrival, which these two already say. */}
               {outbound ? (
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  {[
-                    { l: S.pickupFrom, v: ps, s: setPs },
-                    { l: S.pickupTo, v: pe, s: setPe },
-                    { l: S.arrive, v: ar, s: setAr },
-                  ].map((x) => (
-                    <TimeField key={x.l} label={x.l} value={x.v} onChange={x.s} />
-                  ))}
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <TimeField label={S.pickupFrom} value={ps} onChange={setPs} />
+                  <TimeField label={S.arrive} value={ar} onChange={setAr} />
                 </div>
               ) : null}
             </div>
@@ -742,7 +800,9 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
           {/* These two used to be switches here as well as "Offer this" inside
               each price card below — the same two choices, with the same
               labels, twice. The price cards are the single switch now. */}
-          <PriceEditor m={m} locale={locale} forms={forms} setForms={setForms} seats={vehicle.seats} />
+          {/* The seats offered for this route, not the vehicle's full capacity:
+              a whole-car booking gets exactly the seats on offer. */}
+          <PriceEditor m={m} locale={locale} forms={forms} setForms={setForms} seats={seats} />
           <DiscountFields
             m={m}
             locale={locale}

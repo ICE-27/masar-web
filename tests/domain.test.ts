@@ -7,6 +7,8 @@ import { formatSar, parseSar } from "@/lib/domain/money";
 import { calcPrice, quoteFor, type PriceRow } from "@/lib/domain/pricing";
 import { bankFromIban, busTypeFor, carCategoryFor, ibanValid, normalizeIban, normalizePlateLetters, plateLettersAr, validPlate } from "@/lib/domain/vehicle";
 import { parseCoordinates } from "@/lib/geo";
+import { t } from "@/lib/format";
+import EN from "@/lib/messages/app.en";
 
 describe("the Masar money model", () => {
   it("matches the brief's worked example exactly", () => {
@@ -250,5 +252,27 @@ describe("trip simulation route", () => {
     expect(route.filter((p) => p.at?.kind === "stop").map((p) => p.at?.ref)).toEqual(["a"]);
     expect(route[route.length - 1].at?.kind).toBe("dest");
     expect(route.length).toBeGreaterThan(10);
+  });
+});
+
+/**
+ * The sibling-discount line read "Sibling discount (1 more children, 13%)".
+ * The plural engine is Arabic-shaped, so an English message needs two forms
+ * and relies on counts above two clamping to the last one.
+ */
+describe("English plurals through the Arabic plural engine", () => {
+  const sibling = EN.ops.price.sibling;
+
+  it("says child for one and children for more", () => {
+    expect(t(sibling, { n: 1, pct: 13 })).toContain("1 more child,");
+    expect(t(sibling, { n: 2, pct: 13 })).toContain("2 more children");
+    expect(t(sibling, { n: 5, pct: 13 })).toContain("5 more children");
+    expect(t(sibling, { n: 11, pct: 13 })).toContain("11 more children");
+  });
+
+  it("stops claiming every child pays full rate once a discount applies", () => {
+    expect(EN.ops.price.childrenEach).toContain("full daily rate");
+    expect(EN.ops.price.childrenSibling).not.toContain("full daily rate");
+    expect(t(EN.ops.price.childrenSibling, { n: 2 })).toBe("2 (the first at the full rate)");
   });
 });

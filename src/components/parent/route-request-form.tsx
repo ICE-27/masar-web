@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { Alert, Field, Select } from "@/components/form";
+import { Alert, Field, Input, Select, Textarea } from "@/components/form";
 import { Button } from "@/components/ui";
 import { useLoad } from "@/components/ops/bits";
 import { weekdayNames } from "@/lib/domain/dates";
@@ -92,19 +92,19 @@ export function RouteRequestForm({ m, locale }: { m: AppMessages; locale: Locale
 
       <Field label={R.name}>
         {(p) => (
-          <input
+          <Input
             {...p}
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoComplete="name"
-            className="h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--page)] px-3"
+            className="min-h-11 py-2"
           />
         )}
       </Field>
 
       <Field label={R.phone} hint={R.phoneHint}>
         {(p) => (
-          <input
+          <Input
             {...p}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
@@ -190,7 +190,7 @@ export function RouteRequestForm({ m, locale }: { m: AppMessages; locale: Locale
 
       <Field label={R.note} hint={R.noteHint}>
         {(p) => (
-          <textarea
+          <Textarea
             {...p}
             value={note}
             onChange={(e) => setNote(e.target.value)}

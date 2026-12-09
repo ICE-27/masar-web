@@ -60,6 +60,8 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
   const [sendErr, setSendErr] = useState<string | null>(null);
 
   const s = detail.data?.service;
+  const siblingPct = s?.discounts.siblingPct ?? 0;
+  const siblingNote = siblingPct ? t(m.ops.price.siblingOffered, { pct: num(siblingPct, locale) }) : C.noSibling;
   const settings = detail.data?.settings;
 
   // Defaults once the service is loaded
@@ -262,7 +264,9 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
             </ul>
           )}
           {children.length > maxKids ? <Alert tone="warning" className="mt-3">{t(B.tooMany, { n: num(maxKids, locale) })}</Alert> : null}
-          <p className="mt-4 text-xs text-muted">{C.noSibling}</p>
+          {/* Drivers can now set a sibling discount per route, so this
+              no longer promises there is never one. */}
+          <p className="mt-4 text-xs text-muted">{siblingNote}</p>
         </section>
       ) : null}
 
@@ -488,7 +492,7 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
                 <li>• {t(B.paySchedule, { h: num(settings!.paymentHoldHours, locale) })}</li>
                 <li>• {t(B.cancelPolicy, { n: num(settings!.cancelNoticeDays, locale) })}</li>
                 {quote.requestExpiresAt ? <li>• {t(B.deadline, { time: new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-arab" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(quote.requestExpiresAt)) })}</li> : null}
-                <li>• {C.noSibling}</li>
+                <li>• {siblingNote}</li>
               </ul>
               {sendErr ? (
                 <div id="booking-send-error" tabIndex={-1}>

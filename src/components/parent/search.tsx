@@ -254,14 +254,16 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
               {/* A mother searched her daughter's school by its full name and
                   found nothing. Any word, in either language, now matches. */}
               <Field label={S.destinationFind}>
+                {/* A bare <input> here passed Field's `invalid` flag straight
+                    to the DOM, which React warned about on every keystroke. */}
                 {(p) => (
-                  <input
+                  <Input
                     {...p}
                     type="search"
                     value={destQuery}
                     onChange={(e) => setDestQuery(e.target.value)}
                     placeholder={S.destinationFindHint}
-                    className="h-11 w-full rounded-xl border border-[var(--line)] bg-[var(--page)] px-3 text-sm"
+                    className="min-h-11 py-2"
                   />
                 )}
               </Field>

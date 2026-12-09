@@ -50,7 +50,11 @@ export function PriceTable({
   const rows: { label: string; value: string; strong?: boolean; minus?: boolean; muted?: boolean }[] = [
     {
       label: P.children,
-      value: exclusive ? `${num(childrenCount, locale)} · ${P.vehicle}` : t(P.childrenEach, { n: num(childrenCount, locale) }),
+      // "each pays the full daily rate" is only true when no sibling
+      // discount applies, which drivers can now switch on per route.
+      value: exclusive
+        ? `${num(childrenCount, locale)} · ${P.vehicle}`
+        : t((price.siblingH ?? 0) > 0 ? P.childrenSibling : P.childrenEach, { n: num(childrenCount, locale) }),
     },
     {
       label: districtName ? t(P.dailyCharge, { district: districtName }) : P.dailyChargeNoDistrict,

@@ -94,7 +94,9 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
               <RouteMap
                 routes={[{ id: "r", path: s.path }]}
                 markers={[
-                  { id: "start", lat: s.start.lat, lng: s.start.lng, kind: "start" },
+                  // A route saved before its start was placed would otherwise
+                  // take the whole page down on s.start.lat.
+                  ...(s.start ? [{ id: "start", lat: s.start.lat, lng: s.start.lng, kind: "start" as const }] : []),
                   ...s.stops.map((x, i) => ({ id: `s${i}`, lat: x.lat, lng: x.lng, kind: "stop" as const, n: i + 1, label: x.label })),
                   ...(s.destination.lat != null && s.destination.lng != null ? [{ id: "d", lat: s.destination.lat, lng: s.destination.lng, kind: "dest" as const, label: destName }] : []),
                   ...(pickup ? [{ id: "home", lat: pickup.lat, lng: pickup.lng, kind: "home" as const, label: pickup.label }] : []),
@@ -116,7 +118,7 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
                       <IconClock width={18} height={18} className="mt-0.5 shrink-0 text-brand-500" />
                       <span>
                         <span className="font-medium">{t(S.outbound, { dest: destName })}: </span>
-                        {t(S.pickups, { from: formatTime(sch.pickupStartMin, locale), to: formatTime(sch.pickupEndMin, locale), arrive: formatTime(sch.arriveMin, locale) })}
+                        {t(S.pickups, { from: formatTime(sch.pickupStartMin, locale), arrive: formatTime(sch.arriveMin, locale) })}
                       </span>
                     </p>
                   ) : null}
@@ -251,7 +253,9 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
                     );
                   })}
               </ul>
-              <p className="mt-4 text-xs text-muted">{C.plusFees} · {C.noSibling}</p>
+              <p className="mt-4 text-xs text-muted">
+                {C.plusFees} · {s.discounts.siblingPct ? t(m.ops.price.siblingOffered, { pct: num(s.discounts.siblingPct, locale) }) : C.noSibling}
+              </p>
               {s.discounts.t1Pct || s.discounts.t2Pct ? (
                 <p className="mt-3 rounded-xl bg-accent-50 px-3 py-2 text-xs font-semibold text-accent-700 dark:bg-accent-700/20 dark:text-accent-200">
                   {t(m.ops.price.tiers, { p1: num(s.discounts.t1Pct, locale), t1: num(s.discounts.t1Days, locale), p2: num(s.discounts.t2Pct, locale), t2: num(s.discounts.t2Days, locale) })}

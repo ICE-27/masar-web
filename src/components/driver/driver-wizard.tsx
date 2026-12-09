@@ -876,11 +876,16 @@ export function PriceEditor({
   const C = m.ops.common;
   const sar = locale === "ar" ? "ر.س" : "SAR";
   const upd = (i: number, patch: Partial<PriceForm>) => setForms(forms.map((f, j) => (j === i ? { ...f, ...patch } : f)));
-  // Children covered by one exclusive car can never be more than its seats
+  /**
+   * "Children included" was a second box asking what the seats offered above
+   * already said, and the two could disagree. A family taking the whole car
+   * gets the seats on offer, so that is what this follows.
+   */
   useEffect(() => {
     if (!seats) return;
-    if (forms.some((f) => f.maxChildren && Number(f.maxChildren) > seats)) {
-      setForms(forms.map((f) => (f.maxChildren && Number(f.maxChildren) > seats ? { ...f, maxChildren: String(seats) } : f)));
+    const want = String(seats);
+    if (forms.some((f) => f.type === "exclusive_car" && f.maxChildren !== want)) {
+      setForms(forms.map((f) => (f.type === "exclusive_car" ? { ...f, maxChildren: want } : f)));
     }
   }, [seats, forms, setForms]);
   return (
@@ -905,16 +910,8 @@ export function PriceEditor({
                   <Field label={`${dailyLabel} (${sar})`}>
                     {(p) => <Input {...p} inputMode="decimal" dir="ltr" className="rtl:text-right" value={f.daily} onChange={(e) => upd(i, { daily: e.target.value })} />}
                   </Field>
-                  {f.type === "exclusive_car" ? (
-                    <Field label={P.maxChildren}>
-                      {(p) => (
-                        <Select {...p} value={f.maxChildren} onChange={(e) => upd(i, { maxChildren: e.target.value })}>
-                          {Array.from({ length: Math.max(1, Math.min(7, seats ?? 7)) }, (_, k) => k + 1).map((n) => (
-                            <option key={n} value={n}>{num(n, locale)}</option>
-                          ))}
-                        </Select>
-                      )}
-                    </Field>
+                  {f.type === "exclusive_car" && seats ? (
+                    <p className="text-sm text-muted sm:self-end sm:pb-3">{t(P.maxChildrenFromSeats, { n: num(seats, locale) })}</p>
                   ) : null}
                 </div>
                 {f.type === "whole_bus" ? (
@@ -1017,7 +1014,14 @@ export function DiscountFields({
   setSibling?: (n: number) => void;
 }) {
   const P = m.ops.dw.pricing;
-  const pctOptions = [0, 3, 5, 7, 10, 12, 15, 20];
+  /**
+   * These were a fixed list to choose from — 3, 5, 7, 10, 12, 15, 20 — and a
+   * driver who wanted 8% had no way to say so. Typed instead, capped at the
+   * 50% the database allows so a larger number is corrected here rather than
+   * failing the save with nothing to explain it.
+   */
+  const PCT_MAX = 50;
+  const clampPct = (v: string) => Math.max(0, Math.min(PCT_MAX, Math.round(Number(v) || 0)));
   const perRoute = setT1Days !== undefined && setT2Days !== undefined && t1Days !== undefined && t2Days !== undefined;
   const tiers = [
     { days: t1Days ?? 10, setDays: setT1Days, pct: t1, setPct: setT1, label: P.tier1 },
@@ -1052,13 +1056,22 @@ export function DiscountFields({
               </Field>
             ) : null}
             {perRoute ? <p className="text-sm text-muted sm:pb-3">{P.giveOff}</p> : null}
-            <Field label={perRoute ? P.percentOff : t(i === 0 ? P.t1 : P.t2, { n: num(x.days, locale) })}>
+            <Field label={perRoute ? P.percentOff : t(i === 0 ? P.t1 : P.t2, { n: num(x.days, locale) })} hint={x.pct === 0 ? P.pctNone : undefined}>
               {(p) => (
-                <Select {...p} value={x.pct} onChange={(e) => x.setPct(Number(e.target.value))}>
-                  {pctOptions.map((n) => (
-                    <option key={n} value={n}>{n === 0 ? m.ops.common.no : `${num(n, locale)}${P.pctOff}`}</option>
-                  ))}
-                </Select>
+                <div className="flex items-center gap-2">
+                  <Input
+                    {...p}
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={PCT_MAX}
+                    dir="ltr"
+                    className="rtl:text-right"
+                    value={x.pct}
+                    onChange={(e) => x.setPct(clampPct(e.target.value))}
+                  />
+                  <span aria-hidden className="text-sm text-muted">%</span>
+                </div>
               )}
             </Field>
           </div>
@@ -1068,13 +1081,22 @@ export function DiscountFields({
 
       {perRoute && setSibling ? (
         <div className="mt-6 border-t border-[var(--line)] pt-5">
-          <Field label={P.sibling} hint={P.siblingHint} className="max-w-xs">
+          <Field label={P.sibling} hint={(sibling ?? 0) === 0 ? P.siblingNone : P.siblingHint} className="max-w-xs">
             {(p) => (
-              <Select {...p} value={sibling ?? 0} onChange={(e) => setSibling(Number(e.target.value))}>
-                {pctOptions.map((n) => (
-                  <option key={n} value={n}>{n === 0 ? P.siblingNone : `${num(n, locale)}${P.pctOff}`}</option>
-                ))}
-              </Select>
+              <div className="flex items-center gap-2">
+                <Input
+                  {...p}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={PCT_MAX}
+                  dir="ltr"
+                  className="rtl:text-right"
+                  value={sibling ?? 0}
+                  onChange={(e) => setSibling(clampPct(e.target.value))}
+                />
+                <span aria-hidden className="text-sm text-muted">%</span>
+              </div>
             )}
           </Field>
         </div>
