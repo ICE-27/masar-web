@@ -3,6 +3,7 @@ import {
   ageFrom,
   childSchema,
   formatSaudiMobile,
+  safetyAnswerProblems,
   inCoverage,
   normalizeNationalAddress,
   normalizeSaudiMobile,
@@ -66,13 +67,25 @@ describe("sign-up", () => {
 });
 
 describe("child", () => {
+  // An emergency contact is required now: an expert review found parents
+  // skipped it while it was optional, so a driver set off with no one to call.
   const base = {
     fullName: "Layan", gender: "girl", dateOfBirth: "2017-03-04", schoolName: "", grade: "",
-    driverNotes: "", medicalNotes: "", emergencyName: "", emergencyPhone: "", authorizedPickups: [],
+    driverNotes: "", medicalNotes: "", emergencyName: "Noura", emergencyPhone: "0551112222",
+    authorizedPickups: [],
   };
-  it("accepts a school-age child and leaves the phone empty", () => {
+  it("accepts a school-age child and normalizes the emergency number", () => {
     const r = childSchema.safeParse(base);
-    expect(r.success && r.data.emergencyPhone).toBeNull();
+    expect(r.success && r.data.emergencyPhone).toBe("+966551112222");
+  });
+  it("rejects a child with no emergency contact name", () => {
+    expect(childSchema.safeParse({ ...base, emergencyName: "" }).success).toBe(false);
+  });
+  it("rejects a child with no emergency number", () => {
+    expect(childSchema.safeParse({ ...base, emergencyPhone: "" }).success).toBe(false);
+  });
+  it("rejects an emergency number that is not a Saudi mobile", () => {
+    expect(childSchema.safeParse({ ...base, emergencyPhone: "12345" }).success).toBe(false);
   });
   it("rejects a toddler", () => {
     expect(childSchema.safeParse({ ...base, dateOfBirth: "2025-01-01" }).success).toBe(false);
@@ -80,6 +93,24 @@ describe("child", () => {
   it("normalizes pick-up numbers", () => {
     const r = childSchema.safeParse({ ...base, authorizedPickups: [{ name: "Grandma", phone: "0551112222", relation: "" }] });
     expect(r.success && r.data.authorizedPickups[0].phone).toBe("+966551112222");
+  });
+});
+
+describe("the two safety questions", () => {
+  const ok = { medicalHas: false, medicalNotes: "", notesHas: false, driverNotes: "" };
+  it("accepts 'nothing to report' as a real answer to both", () => {
+    expect(safetyAnswerProblems(ok)).toEqual({});
+  });
+  it("will not let either question go unanswered", () => {
+    expect(safetyAnswerProblems({ ...ok, medicalHas: null }).medicalNotes).toBe("medicalAnswerRequired");
+    expect(safetyAnswerProblems({ ...ok, notesHas: null }).driverNotes).toBe("notesAnswerRequired");
+  });
+  it("asks for the detail once the answer is yes", () => {
+    expect(safetyAnswerProblems({ ...ok, medicalHas: true }).medicalNotes).toBe("medicalDetailRequired");
+    expect(safetyAnswerProblems({ ...ok, notesHas: true }).driverNotes).toBe("notesDetailRequired");
+  });
+  it("accepts yes with the detail filled in", () => {
+    expect(safetyAnswerProblems({ medicalHas: true, medicalNotes: "Peanut allergy", notesHas: true, driverNotes: "Front row" })).toEqual({});
   });
 });
 

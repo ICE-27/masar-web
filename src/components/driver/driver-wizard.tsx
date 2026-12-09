@@ -10,6 +10,7 @@ import { PlatePreview, SwitchRow } from "@/components/ops/bits";
 import { StepAccount } from "@/components/parent/wizard";
 import { PhoneVerify } from "@/components/parent/phone-verify";
 import { ButtonLink, cn } from "@/components/ui";
+import { parseNationalAddress } from "@/lib/places";
 import type { ApplicationPatch, DocKind, DriverApplication, HoursRow, PriceRowState, Vehicle } from "@/lib/data";
 import { addDays, riyadhToday } from "@/lib/domain/dates";
 import { formatSar, parseSar, sarInput } from "@/lib/domain/money";
@@ -306,7 +307,11 @@ function StepPersonal({ m, locale, app, setApp, onSave, onLater }: StepProps) {
     nationality: d.nationality ? (known ? d.nationality : "Other") : "Saudi",
     nationalityOther: d.nationality && !known ? d.nationality : "",
     city: d.city ?? "",
+    // Required at sign-up: drivers could not be placed on a route and Masar
+    // had no verified address for them.
+    nationalAddress: d.nationalAddress ?? "",
     bio: d.bio ?? "",
+    bioAr: d.bioAr ?? "",
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const nameErr = nameScriptError(f.name, locale, A);
@@ -323,7 +328,9 @@ function StepPersonal({ m, locale, app, setApp, onSave, onLater }: StepProps) {
         dateOfBirth: f.dateOfBirth || null,
         nationality: (f.nationality === "Other" ? f.nationalityOther.trim().slice(0, 60) : f.nationality) || null,
         city: f.city || null,
+        nationalAddress: parseNationalAddress(f.nationalAddress),
         bio: f.bio.trim(),
+        bioAr: f.bioAr.trim(),
       },
     };
   };
@@ -336,6 +343,7 @@ function StepPersonal({ m, locale, app, setApp, onSave, onLater }: StepProps) {
     if (!f.dateOfBirth) fail(m.errors.dobRequired);
     if (f.nationality === "Other" && f.nationalityOther.trim().length < 2) fail(m.errors.fixBelow);
     if (!f.city) fail(m.errors.fixBelow);
+    if (!parseNationalAddress(f.nationalAddress)) fail(m.location.nationalAddressHint);
     if (!docOf(app, "profile_photo")) fail(`${A.photo}: ${m.ops.dw.upload.required}`);
     await onSave(patch());
   });
@@ -393,6 +401,20 @@ function StepPersonal({ m, locale, app, setApp, onSave, onLater }: StepProps) {
               </Select>
             )}
           </Field>
+          <Field label={m.location.nationalAddress} hint={m.location.nationalAddressHint}>
+            {(p) => (
+              <Input
+                {...p}
+                dir="ltr"
+                maxLength={9}
+                placeholder="RRRD2929"
+                className="tracking-widest rtl:text-right"
+                value={f.nationalAddress}
+                onChange={(e) => set("nationalAddress", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8))}
+                autoComplete="off"
+              />
+            )}
+          </Field>
         </div>
         <fieldset className="mt-5">
           <legend className="mb-2 text-sm font-medium">{A.nationality}</legend>
@@ -423,9 +445,14 @@ function StepPersonal({ m, locale, app, setApp, onSave, onLater }: StepProps) {
             </div>
           ) : null}
         </fieldset>
-        <div className="mt-5">
-          <Field label={A.bio} hint={A.bioHint} optional optionalText={m.common.optional}>
-            {(p) => <Textarea {...p} rows={2} maxLength={300} value={f.bio} onChange={(e) => set("bio", e.target.value)} />}
+        {/* Both languages, because parents on the Arabic page were reading
+            English bios. Whichever is filled in is used for the other. */}
+        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+          <Field label={A.bioAr} hint={A.bioHint} optional optionalText={m.common.optional}>
+            {(p) => <Textarea {...p} rows={2} maxLength={300} dir="rtl" value={f.bioAr} onChange={(e) => set("bioAr", e.target.value)} />}
+          </Field>
+          <Field label={A.bioEn} optional optionalText={m.common.optional}>
+            {(p) => <Textarea {...p} rows={2} maxLength={300} dir="ltr" className="rtl:text-right" value={f.bio} onChange={(e) => set("bio", e.target.value)} />}
           </Field>
         </div>
         <div className="mt-6">
@@ -949,30 +976,116 @@ function StepPricing({ m, locale, app, onSave, onLater, back }: StepProps) {
   );
 }
 
-export function DiscountFields({ m, locale, t1, t2, setT1, setT2 }: { m: AppMessages; locale: Locale; t1: number; t2: number; setT1: (n: number) => void; setT2: (n: number) => void }) {
+/**
+ * The driver's discounts. The two long-booking tiers were fixed at "more than
+ * 10 days" and "more than 20 days", set once for the whole platform; drivers
+ * asked to choose the days as well as the percent, so both are theirs now.
+ * The sibling discount is here for the same reason — parents asked for one,
+ * drivers said it should be their call, so it starts at nothing.
+ */
+export function DiscountFields({
+  m,
+  locale,
+  t1,
+  t2,
+  setT1,
+  setT2,
+  t1Days,
+  t2Days,
+  setT1Days,
+  setT2Days,
+  sibling,
+  setSibling,
+}: {
+  m: AppMessages;
+  locale: Locale;
+  t1: number;
+  t2: number;
+  setT1: (n: number) => void;
+  setT2: (n: number) => void;
+  /**
+   * The days and the sibling discount belong to a route, so they appear only
+   * where a route is being edited. In the sign-up wizard, which is setting the
+   * driver's defaults before any route exists, these are left out and only
+   * the two percentages show.
+   */
+  t1Days?: number;
+  t2Days?: number;
+  setT1Days?: (n: number) => void;
+  setT2Days?: (n: number) => void;
+  sibling?: number;
+  setSibling?: (n: number) => void;
+}) {
   const P = m.ops.dw.pricing;
+  const pctOptions = [0, 3, 5, 7, 10, 12, 15, 20];
+  const perRoute = setT1Days !== undefined && setT2Days !== undefined && t1Days !== undefined && t2Days !== undefined;
+  const tiers = [
+    { days: t1Days ?? 10, setDays: setT1Days, pct: t1, setPct: setT1, label: P.tier1 },
+    { days: t2Days ?? 20, setDays: setT2Days, pct: t2, setPct: setT2, label: P.tier2 },
+  ];
+  // The second threshold has to sit above the first, or the higher percent
+  // could never be reached.
+  const outOfOrder = perRoute && (t2Days as number) <= (t1Days as number) && t2 > 0;
   return (
     <fieldset className="mt-6 rounded-2xl border border-[var(--line)] p-4 sm:p-5">
       <legend className="px-1 font-semibold">{P.discounts}</legend>
-      <p className="mb-4 text-sm text-muted">{P.discountsHint}</p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {[
-          { label: t(P.t1, { n: num(10, locale) }), v: t1, set: setT1 },
-          { label: t(P.t2, { n: num(20, locale) }), v: t2, set: setT2 },
-        ].map((x, i) => (
-          <Field key={i} label={x.label}>
+      <p className="mb-4 text-sm text-muted">{perRoute ? P.discountsHint : P.discountsDefaultHint}</p>
+      <div className="space-y-4">
+        {tiers.map((x, i) => (
+          <div key={i} className={cn("grid gap-3 sm:items-end", perRoute ? "sm:grid-cols-[auto_1fr_auto_1fr]" : "sm:grid-cols-2")}>
+            {perRoute ? <p className="text-sm font-medium sm:pb-3">{x.label}</p> : null}
+            {perRoute ? (
+              <Field label={P.overDays}>
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={200}
+                    dir="ltr"
+                    className="rtl:text-right"
+                    value={x.days}
+                    onChange={(e) => x.setDays?.(Math.max(1, Math.min(200, Number(e.target.value) || 1)))}
+                  />
+                )}
+              </Field>
+            ) : null}
+            {perRoute ? <p className="text-sm text-muted sm:pb-3">{P.giveOff}</p> : null}
+            <Field label={perRoute ? P.percentOff : t(i === 0 ? P.t1 : P.t2, { n: num(x.days, locale) })}>
+              {(p) => (
+                <Select {...p} value={x.pct} onChange={(e) => x.setPct(Number(e.target.value))}>
+                  {pctOptions.map((n) => (
+                    <option key={n} value={n}>{n === 0 ? m.ops.common.no : `${num(n, locale)}${P.pctOff}`}</option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </div>
+        ))}
+        {outOfOrder ? <Alert tone="error">{t(P.tiersOutOfOrder, { n: num(t1Days as number, locale) })}</Alert> : null}
+      </div>
+
+      {perRoute && setSibling ? (
+        <div className="mt-6 border-t border-[var(--line)] pt-5">
+          <Field label={P.sibling} hint={P.siblingHint} className="max-w-xs">
             {(p) => (
-              <Select {...p} value={x.v} onChange={(e) => x.set(Number(e.target.value))}>
-                {[0, 3, 5, 7, 10, 12, 15, 20].map((n) => (
-                  <option key={n} value={n}>{n === 0 ? m.ops.common.no : `${num(n, locale)}${P.pctOff}`}</option>
+              <Select {...p} value={sibling ?? 0} onChange={(e) => setSibling(Number(e.target.value))}>
+                {pctOptions.map((n) => (
+                  <option key={n} value={n}>{n === 0 ? P.siblingNone : `${num(n, locale)}${P.pctOff}`}</option>
                 ))}
               </Select>
             )}
           </Field>
-        ))}
-      </div>
+        </div>
+      ) : null}
     </fieldset>
   );
+}
+
+/** Both thresholds in order, so the higher tier is reachable. */
+export function discountsValid(t1Days: number, t2Days: number, t2Pct: number): boolean {
+  return !(t2Days <= t1Days && t2Pct > 0);
 }
 
 /* ---- 5: payouts ----------------------------------------------------------- */
@@ -1158,7 +1271,10 @@ function StepReview({ m, locale, app, setApp, goTo, back }: Omit<StepProps, "onS
         <Row section="payout">{d.iban ? `${d.bankName ?? ""} · ${d.iban.slice(0, 4)} •••• ${d.iban.slice(-4)}` : "—"}</Row>
         <Row section="hours">{app.hours.length ? t(m.ops.common.daysN, { n: num(new Set(app.hours.map((h) => h.dow)).size, locale) }) : "—"}</Row>
       </div>
+      {/* A reviewer read "13/13" as a bug, because a car needs 11. The count is
+          right — a bus adds two — so the line now says which list applies. */}
       <p className="mt-3 text-sm text-muted">{t(R.docsUploaded, { n: num(uploaded, locale), total: num(total, locale) })}</p>
+      <p className="mt-0.5 text-xs text-muted">{m.ops.dw.docsCountHint}</p>
       <div className="mt-6">
         <Checkbox checked={agree} onChange={setAgree}>
           {R.declaration}

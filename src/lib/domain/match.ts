@@ -12,7 +12,7 @@
  * refuses anything further.
  */
 import type { District, Path } from "./geo";
-import { METRES_PER_MIN, pathProject, resolveDistrict } from "./geo";
+import { METRES_PER_MIN, pathProject, resolveDistrictMatch } from "./geo";
 import { dow } from "./dates";
 import type { LatLng } from "@/lib/geo";
 
@@ -44,6 +44,13 @@ export interface MatchResult {
   journeyMin: number | null;
   estPickupMin: number | null;
   district: District | null;
+  /**
+   * How the district was decided. "nearest" means the parent's own district
+   * name did not match one we hold, so a neighbour was used for pricing — a
+   * reviewer saw the search say طيبة and the price say حي أحد, with nothing
+   * on screen to explain it.
+   */
+  districtHow: "name" | "nearest" | "none";
   covered: boolean;
   surchargeH: number;
   minFreeSeats: number;
@@ -69,7 +76,7 @@ export function matchService(
       ? sch.pickupStartMin + Math.round((proj.alongM / proj.totalM) * (sch.pickupEndMin - sch.pickupStartMin))
       : null;
 
-  const district = resolveDistrict(opts.districts, pickup, opts.districtName);
+  const { district, how: districtHow } = resolveDistrictMatch(opts.districts, pickup, opts.districtName);
   const cov = district ? s.coverage.find((c) => c.districtId === district.id) : undefined;
   const covered = !!cov;
 
@@ -135,6 +142,7 @@ export function matchService(
     journeyMin,
     estPickupMin,
     district,
+    districtHow,
     covered,
     surchargeH: cov?.surchargeH ?? 0,
     minFreeSeats: Math.max(0, minFree),

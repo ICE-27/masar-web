@@ -8,13 +8,13 @@ import { AppLink as Link } from "@/components/link";
 import { RouteMap, RouteSketch, useIsDark } from "@/components/map/route-map-lazy";
 import { Avatar, EmptyState, ErrorNote, LoadingBlocks, Tabs, VerifiedBadge, useLoad } from "@/components/ops/bits";
 import { ButtonLink, cn } from "@/components/ui";
-import type { Address, Child, SearchData, ServiceRecord } from "@/lib/data";
+import type { Address, AppSettings, Child, SearchData, ServiceRecord } from "@/lib/data";
 import { formatTime, weekdayNames } from "@/lib/domain/dates";
 import { resolveDistrict, type District } from "@/lib/domain/geo";
 import { matchService, type MatchResult } from "@/lib/domain/match";
 import { formatSar } from "@/lib/domain/money";
-import { isExclusive } from "@/lib/domain/pricing";
-import { num, t } from "@/lib/format";
+import { isExclusive, quoteFor } from "@/lib/domain/pricing";
+import { localized, num, t, yearText } from "@/lib/format";
 import { detectLocation, GeoError, osmGeocoder, type LatLng, type PlaceResult } from "@/lib/geo";
 import { href, type Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
@@ -139,6 +139,20 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
   const [view, setView] = useState<"list" | "map">("list");
   const [showFilters, setShowFilters] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  // Parents asked to pick the days and see the total while comparing, rather
+  // than a daily rate they had to multiply in their head. 0 = not chosen yet,
+  // and then no total is shown at all.
+  const [bookDays, setBookDays] = useState(0);
+
+  // The home page's "female drivers for girls" card links straight here with
+  // the filter applied, so the promise is one tap from being acted on.
+  const genderParam = useQueryParam("gender");
+  useEffect(() => {
+    if (genderParam === "female" || genderParam === "male") {
+      setFilters((f) => (f.gender === genderParam ? f : { ...f, gender: genderParam }));
+      setShowFilters(true);
+    }
+  }, [genderParam]);
 
   // Start from the saved default address, or the last point used
   useEffect(() => {
@@ -266,6 +280,7 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
               {destQuery.trim() && !shownDestinations.length ? (
                 <p className="mt-2 text-sm text-muted">{S.destinationNone}</p>
               ) : null}
+              <DaysTotalPicker m={m} locale={locale} days={bookDays} onDays={setBookDays} childCount={childIds?.length ?? 0} />
               <div className="mt-3 flex items-center justify-between">
                 <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} className="min-h-10 text-sm font-semibold text-brand-600 dark:text-brand-300">
                   {S.filters} {activeFilters ? "•" : ""}
@@ -301,7 +316,7 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
                     path: r.s.path,
                     color: r.s.id === selected ? "#f0b94f" : r.m.status === "match" ? "#009767" : "#94a3b8",
                     weight: r.s.id === selected ? 7 : 4,
-                    label: r.s.name,
+                    label: localized(locale, r.s.nameAr, r.s.name),
                     onClick: () => setSelected(r.s.id),
                   }))}
                   markers={[
@@ -334,7 +349,7 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
                 {selected ? (
                   <div className="border-t border-[var(--line)] bg-[var(--card)] p-3">
                     {all.filter((r) => r.s.id === selected).map((r) => (
-                      <ResultCard key={r.s.id} r={r} m={m} locale={locale} pickup={pickup} />
+                      <ResultCard key={r.s.id} r={r} m={m} locale={locale} pickup={pickup} bookDays={bookDays} childCount={childIds?.length ?? 0} settings={data.data!.settings} />
                     ))}
                   </div>
                 ) : null}
@@ -354,7 +369,7 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
                 <ul className="space-y-4">
                   {results.match.map((r) => (
                     <li key={r.s.id}>
-                      <ResultCard r={r} m={m} locale={locale} pickup={pickup} />
+                      <ResultCard r={r} m={m} locale={locale} pickup={pickup} bookDays={bookDays} childCount={childIds?.length ?? 0} settings={data.data!.settings} />
                     </li>
                   ))}
                 </ul>
@@ -365,7 +380,7 @@ function SearchInner({ locale, m }: { locale: Locale; m: AppMessages }) {
                     <ul className="space-y-4">
                       {results.near.map((r) => (
                         <li key={r.s.id}>
-                          <ResultCard r={r} m={m} locale={locale} pickup={pickup} />
+                          <ResultCard r={r} m={m} locale={locale} pickup={pickup} bookDays={bookDays} childCount={childIds?.length ?? 0} settings={data.data!.settings} />
                         </li>
                       ))}
                     </ul>
@@ -417,7 +432,79 @@ function rank(data: SearchData, pickup: PickupPoint, kids: Child[], f: Filters):
   return { match: out.filter((r) => r.m.status === "match"), near: out.filter((r) => r.m.status === "near") };
 }
 
-function ResultCard({ r, m, locale, pickup }: { r: Ranked; m: AppMessages; locale: Locale; pickup: PickupPoint }) {
+/**
+ * How many school days the parent expects to book, so the cards can show a
+ * total instead of a daily rate. Parents said the rate alone did not answer
+ * "what will this cost me", and the discount was invisible until checkout.
+ */
+function DaysTotalPicker({
+  m,
+  locale,
+  days,
+  onDays,
+  childCount,
+}: {
+  m: AppMessages;
+  locale: Locale;
+  days: number;
+  onDays: (n: number) => void;
+  childCount: number;
+}) {
+  const S = m.ops.search;
+  const presets = [5, 10, 20, 22];
+  return (
+    <fieldset className="mt-4 border-t border-[var(--line)] pt-3">
+      <legend className="mb-1.5 text-xs font-semibold text-muted">{S.daysTotal}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {presets.map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={days === n}
+            onClick={() => onDays(days === n ? 0 : n)}
+            className={cn(
+              "min-h-9 rounded-full border px-3 text-xs",
+              days === n ? "border-brand-500 bg-brand-500 font-semibold text-white" : "border-[var(--line)]",
+            )}
+          >
+            {num(n, locale)}
+          </button>
+        ))}
+        <Input
+          aria-label={S.daysTotalOther}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={200}
+          dir="ltr"
+          value={days || ""}
+          placeholder={S.daysTotalOther}
+          onChange={(e) => onDays(Math.max(0, Math.min(200, Number(e.target.value) || 0)))}
+          className="min-h-9 w-20 py-1 text-xs rtl:text-right"
+        />
+      </div>
+      <p className="mt-2 text-xs text-muted">{days > 0 ? t(S.daysTotalFor, { n: num(Math.max(1, childCount), locale) }) : S.daysTotalHint}</p>
+    </fieldset>
+  );
+}
+
+function ResultCard({
+  r,
+  m,
+  locale,
+  pickup,
+  bookDays,
+  childCount,
+  settings,
+}: {
+  r: Ranked;
+  m: AppMessages;
+  locale: Locale;
+  pickup: PickupPoint;
+  bookDays: number;
+  childCount: number;
+  settings: AppSettings;
+}) {
   const S = m.ops.search;
   const C = m.ops.common;
   const { s, m: mr } = r;
@@ -428,6 +515,29 @@ function ResultCard({ r, m, locale, pickup }: { r: Ranked; m: AppMessages; local
   const days = weekdayNames(locale, "short");
   const km = (x: number) => num(Math.round(x / 100) / 10, locale);
   const areas = s.coverage.length;
+
+  // The price for the days and children the parent has chosen, through the
+  // same function the booking and the invoice use.
+  const priceRow = s.pricing.find((p) => p.serviceType === (r.exclusiveOnly ? (v.type === "bus" ? "whole_bus" : "exclusive_car") : v.type === "bus" ? "shared_bus" : "shared_car")) ?? s.pricing[0] ?? null;
+  const quote =
+    bookDays > 0 && priceRow
+      ? quoteFor(
+          priceRow,
+          {
+            legs: "both",
+            surchargeH: mr.surchargeH ?? 0,
+            children: Math.max(1, childCount),
+            days: bookDays,
+            attendant: false,
+            t1Pct: s.discounts.t1Pct,
+            t2Pct: s.discounts.t2Pct,
+            t1Days: s.discounts.t1Days,
+            t2Days: s.discounts.t2Days,
+            siblingPct: s.discounts.siblingPct ?? 0,
+          },
+          settings,
+        )
+      : null;
   return (
     <article className={cn("rounded-2xl border bg-[var(--card)] p-4 transition-shadow hover:shadow-[var(--shadow-soft)] sm:p-5", mr.status === "match" ? "border-[var(--line)]" : "border-dashed border-[var(--line)]")}>
       <div className="flex gap-4">
@@ -449,7 +559,7 @@ function ResultCard({ r, m, locale, pickup }: { r: Ranked; m: AppMessages; local
           </div>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
             {v.type === "bus" ? <IconBus width={16} height={16} /> : <IconCar width={16} height={16} />}
-            {[v.make, v.model, v.year].filter(Boolean).join(" ")} · {t(C.seats, { n: num(v.seats ?? 0, locale) })}
+            {[v.make, v.model, yearText(v.year, locale)].filter(Boolean).join(" ")} · {t(C.seats, { n: num(v.seats ?? 0, locale) })}
           </p>
           {/* Parents asked to see the driver's age and the languages they
               speak before choosing. */}
@@ -463,14 +573,14 @@ function ResultCard({ r, m, locale, pickup }: { r: Ranked; m: AppMessages; local
                 .join(" · ")}
             </p>
           ) : null}
-          <p className="mt-1 text-sm font-medium">{s.name}</p>
+          <p className="mt-1 text-sm font-medium">{localized(locale, s.nameAr, s.name)}</p>
           <p className="text-sm text-muted">
             {locale === "ar" ? s.destination.nameAr : s.destination.nameEn}
             {s.schedule ? ` · ${s.schedule.days.map((x) => days[x]).join(" ")}` : ""}
             {s.schedule?.outbound ? ` · ${formatTime(s.schedule.pickupStartMin, locale)}` : ""}
           </p>
         </div>
-        <RouteSketch path={s.path} home={pickup} className="hidden h-[72px] w-[120px] shrink-0 sm:block" label={s.name} />
+        <RouteSketch path={s.path} home={pickup} className="hidden h-[72px] w-[120px] shrink-0 sm:block" label={localized(locale, s.nameAr, s.name)} />
       </div>
       <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
         <span className="rounded-full bg-brand-50 px-2.5 py-1 font-medium text-brand-700 dark:bg-brand-900/40 dark:text-brand-200">{t(C.seatsFree, { n: num(mr.minFreeSeats, locale) })}</span>
@@ -485,10 +595,34 @@ function ResultCard({ r, m, locale, pickup }: { r: Ranked; m: AppMessages; local
           <p className="text-xl font-bold">
             <bdi>{formatSar(r.priceH, locale)}</bdi> <span className="text-sm font-normal text-muted">{C.perDay} {r.exclusiveOnly ? C.perVehiclePerDay : C.twoTrips}</span>
           </p>
-          <p className="text-xs text-muted">{C.plusFees}</p>
-          {s.discounts.t1Pct || s.discounts.t2Pct ? (
-            <p className="mt-1 inline-block rounded-full bg-accent-50 px-2 py-0.5 text-[0.7rem] font-semibold text-accent-700 dark:bg-accent-700/20 dark:text-accent-200">
-              {t(m.ops.price.tiers, { p1: num(s.discounts.t1Pct, locale), t1: num(s.discounts.t1Days, locale), p2: num(s.discounts.t2Pct, locale), t2: num(s.discounts.t2Days, locale) })}
+          {/* With the days chosen, the real total and the real saving, worked
+              out the same way checkout works it out. Without them, the daily
+              rate and what the tiers would give. */}
+          {quote ? (
+            <>
+              <p className="mt-0.5 text-sm font-semibold">
+                {t(S.totalFor, { days: num(bookDays, locale) })} <bdi className="text-brand-700 dark:text-brand-200">{formatSar(quote.totalH, locale, { compact: false })}</bdi>
+              </p>
+              <p className="text-xs text-muted">{S.totalIncludes}</p>
+              {quote.discountH + (quote.siblingH ?? 0) > 0 ? (
+                <p className="mt-1 inline-block rounded-full bg-accent-50 px-2 py-0.5 text-[0.7rem] font-semibold text-accent-700 dark:bg-accent-700/20 dark:text-accent-200">
+                  {t(S.youSave, { amount: formatSar(quote.discountH + (quote.siblingH ?? 0), locale, { compact: false }) })}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p className="text-xs text-muted">{C.plusFees}</p>
+              {s.discounts.t1Pct || s.discounts.t2Pct ? (
+                <p className="mt-1 inline-block rounded-full bg-accent-50 px-2 py-0.5 text-[0.7rem] font-semibold text-accent-700 dark:bg-accent-700/20 dark:text-accent-200">
+                  {t(m.ops.price.tiers, { p1: num(s.discounts.t1Pct, locale), t1: num(s.discounts.t1Days, locale), p2: num(s.discounts.t2Pct, locale), t2: num(s.discounts.t2Days, locale) })}
+                </p>
+              ) : null}
+            </>
+          )}
+          {s.discounts.siblingPct ? (
+            <p className="mt-1 text-[0.7rem] font-medium text-brand-700 dark:text-brand-300">
+              {t(m.ops.price.siblingOffered, { pct: num(s.discounts.siblingPct, locale) })}
             </p>
           ) : null}
         </div>

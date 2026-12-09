@@ -543,6 +543,7 @@ function localOpsUnavailable(): OpsBackend {
     payBooking: no,
     cancelPreview: no,
     cancelBooking: no,
+    setAbsent: no,
     wallet: no,
     invoice: no,
     earnings: no,

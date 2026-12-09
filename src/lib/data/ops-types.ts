@@ -1,3 +1,4 @@
+import type { IsoDate } from "../domain/dates";
 /**
  * Types for drivers, services, bookings and money. The database functions
  * return JSON in exactly these shapes (camelCase), so no mapping is needed.
@@ -55,6 +56,8 @@ export interface DriverRecord {
   yearsExperience: number | null;
   idNumber: string | null;
   idIssued: string | null;
+  nationalAddress: string | null;
+  bioAr?: string | null;
   idExpiry: string | null;
   policeIssued: string | null;
   licenceNumber: string | null;
@@ -123,7 +126,9 @@ export interface ApplicationPatch {
     dateOfBirth: string | null;
     nationality: string | null;
     city: string | null;
+    nationalAddress?: string | null;
     bio?: string;
+    bioAr?: string;
     languages?: string[];
     yearsExperience?: number | null;
   };
@@ -189,6 +194,8 @@ export interface DriverPublic {
   city: string | null;
   languages: string[];
   bio: string | null;
+  /** Bio in Arabic. Empty falls back to bio. */
+  bioAr?: string | null;
   yearsExperience: number | null;
   memberSince: string | null;
   photo: string | null;
@@ -209,6 +216,8 @@ export interface ServiceRecord {
   id: string;
   driverId: string;
   name: string;
+  /** Route name in Arabic. Empty falls back to name. */
+  nameAr?: string | null;
   kind: "school" | "activity" | "trip";
   status: "active" | "paused" | "archived";
   destination: DestinationGeo;
@@ -224,7 +233,7 @@ export interface ServiceRecord {
   sharedEnabled: boolean;
   exclusiveEnabled: boolean;
   limits: MatchLimits;
-  discounts: { t1Days: number; t1Pct: number; t2Days: number; t2Pct: number };
+  discounts: { t1Days: number; t1Pct: number; t2Days: number; t2Pct: number; siblingPct?: number };
   schedule: Schedule | null;
   upcomingSchedules: Schedule[];
   pricing: PriceRow[];
@@ -238,6 +247,7 @@ export interface ServiceRecord {
 export interface ServiceInput {
   id?: string;
   name: string;
+  nameAr?: string | null;
   kind: ServiceRecord["kind"];
   destinationId: string;
   start: { lat: number; lng: number };
@@ -252,7 +262,7 @@ export interface ServiceInput {
   sharedEnabled: boolean;
   exclusiveEnabled: boolean;
   limits: MatchLimits;
-  discounts: { t1Pct: number; t2Pct: number };
+  discounts: { t1Pct: number; t2Pct: number; t1Days?: number; t2Days?: number; siblingPct?: number };
   schedule: Schedule;
   pricing: PriceRow[];
   coverage: { districtId: string; surchargeH: Halalas }[];
@@ -298,6 +308,9 @@ export interface PriceBreakdown {
   lineH: Halalas;
   discountPct: number;
   discountH: Halalas;
+  /** The driver's optional sibling discount. 0 when not offered. */
+  siblingPct?: number;
+  siblingH?: Halalas;
   driverH: Halalas;
   vatBp: number;
   vatH: Halalas;
@@ -758,6 +771,7 @@ export interface AdminParent {
 export interface AdminService {
   id: string;
   name: string;
+  nameAr?: string | null;
   kind: string;
   status: "active" | "paused" | "archived";
   accepts: "boys" | "girls" | "both";
@@ -845,6 +859,8 @@ export interface OpsBackend {
   payBooking(input: PayInput): Promise<PayResult>;
   cancelPreview(id: string): Promise<CancelPreview>;
   cancelBooking(id: string, reason: string, refundTo: "wallet" | "card"): Promise<Booking>;
+  /** Mark one confirmed day absent, or put it back. No refund. */
+  setAbsent(id: string, date: IsoDate, absent: boolean): Promise<Booking>;
   wallet(): Promise<Wallet>;
   invoice(id: string): Promise<Invoice>;
   earnings(): Promise<Earnings>;

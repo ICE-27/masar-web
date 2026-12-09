@@ -67,6 +67,15 @@ export function PriceTable({
     },
   ];
   if (attendantFeeH > 0) rows.push({ label: t(P.attendant, { days: num(days, locale), fee: sar(attendantFeeH) }), value: `+ ${sar(days * attendantFeeH)}` });
+  // The driver's sibling discount, when they offer one. Its own line, so a
+  // parent can see what the second child saved them.
+  if ((price.siblingH ?? 0) > 0) {
+    rows.push({
+      label: t(P.sibling, { n: num(childrenCount - 1, locale), pct: num(price.siblingPct ?? 0, locale) }),
+      value: `− ${sar(price.siblingH ?? 0)}`,
+      minus: true,
+    });
+  }
   rows.push(
     price.discountPct > 0
       ? { label: t(P.discount, { days: num(days, locale), pct: num(price.discountPct, locale) }), value: `− ${sar(price.discountH)}`, minus: true }

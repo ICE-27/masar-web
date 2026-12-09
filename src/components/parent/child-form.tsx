@@ -13,11 +13,12 @@ import {
   useDraft,
 } from "@/components/form";
 import { IconLock, IconPlus, IconTrash } from "@/components/icons";
+import { cn } from "@/components/ui";
 import type { Child, Destination, Gender } from "@/lib/data";
 import { errorText, num, t } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
-import { ageFrom, childSchema, fieldErrors, formatSaudiMobile, todayIso } from "@/lib/validation";
+import { ageFrom, childSchema, fieldErrors, formatSaudiMobile, NO_MEDICAL, safetyAnswerProblems, todayIso } from "@/lib/validation";
 
 export const GRADE_CODES = [
   "kg1", "kg2", "kg3", "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "g11", "g12",
@@ -33,6 +34,13 @@ type Form = {
   medicalNotes: string;
   emergencyName: string;
   emergencyPhone: string;
+  /**
+   * Whether the parent has anything to report. An expert review found most
+   * parents skipped these when they were optional, so the question is asked
+   * outright and "no" is a real answer.
+   */
+  medicalHas: boolean | null;
+  notesHas: boolean | null;
   authorizedPickups: { name: string; phone: string; relation: string }[];
 };
 
@@ -46,8 +54,60 @@ const EMPTY: Form = {
   medicalNotes: "",
   emergencyName: "",
   emergencyPhone: "",
+  medicalHas: null,
+  notesHas: null,
   authorizedPickups: [],
 };
+
+/** A required yes/no answer, so "nothing to report" is recorded rather than skipped. */
+function YesNo({
+  legend,
+  hint,
+  value,
+  onChange,
+  yes,
+  no,
+  error,
+}: {
+  legend: ReactNode;
+  hint?: string;
+  value: boolean | null;
+  onChange: (v: boolean) => void;
+  yes: string;
+  no: string;
+  error?: string;
+}) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium">{legend}</legend>
+      {hint ? <p className="mt-0.5 text-xs text-muted">{hint}</p> : null}
+      <div className="mt-2 flex gap-2">
+        {[
+          { v: false, label: no },
+          { v: true, label: yes },
+        ].map((o) => (
+          <button
+            key={String(o.v)}
+            type="button"
+            aria-pressed={value === o.v}
+            onClick={() => onChange(o.v)}
+            className={cn(
+              "min-h-11 rounded-full border px-5 text-sm",
+              value === o.v ? "border-brand-500 bg-brand-500 font-semibold text-white" : "border-[var(--line)]",
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {error ? (
+        <p role="alert" className="mt-1.5 text-sm font-medium text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
 
 function fromChild(c: Child): Form {
   return {
@@ -60,6 +120,8 @@ function fromChild(c: Child): Form {
     medicalNotes: c.medicalNotes ?? "",
     emergencyName: c.emergencyName ?? "",
     emergencyPhone: formatSaudiMobile(c.emergencyPhone),
+    medicalHas: c.medicalNotes ? (c.medicalNotes === NO_MEDICAL ? false : true) : null,
+    notesHas: c.driverNotes ? true : null,
     authorizedPickups: c.authorizedPickups.map((p) => ({ ...p, phone: formatSaudiMobile(p.phone) })),
   };
 }
@@ -118,8 +180,9 @@ export function ChildForm({
     e.preventDefault();
     setSubmitError(null);
     const parsed = childSchema.safeParse(form);
-    if (!parsed.success) {
-      setErrors(fieldErrors(parsed.error));
+    const answerProblems = safetyAnswerProblems(form);
+    if (!parsed.success || Object.keys(answerProblems).length) {
+      setErrors({ ...(parsed.success ? {} : fieldErrors(parsed.error)), ...answerProblems });
       setSubmitError(errorText(m, "fixBelow"));
       return;
     }
@@ -138,8 +201,8 @@ export function ChildForm({
         schoolName: d.schoolName || null,
         destinationId: match?.id ?? null,
         grade: d.grade || null,
-        driverNotes: d.driverNotes || null,
-        medicalNotes: d.medicalNotes || null,
+        driverNotes: form.notesHas ? d.driverNotes || null : null,
+        medicalNotes: form.medicalHas ? d.medicalNotes || null : NO_MEDICAL,
         emergencyName: d.emergencyName || null,
         emergencyPhone: d.emergencyPhone,
         authorizedPickups: d.authorizedPickups,
@@ -225,32 +288,53 @@ export function ChildForm({
 
       <section className="space-y-4">
         <SectionTitle>{C.care}</SectionTitle>
-        <Field label={C.driverNotes} hint={C.driverNotesHint} optional optionalText={m.common.optional} error={err("driverNotes")}>
-          {(p) => <Textarea {...p} value={form.driverNotes} onChange={(e) => set("driverNotes", e.target.value)} />}
-        </Field>
-        <Field
-          label={
+        <p className="text-sm text-muted">{C.careRequired}</p>
+
+        {/* Asked outright, because when these were optional most parents left
+            them blank and the driver set off knowing nothing. */}
+        <YesNo
+          legend={C.notesQuestion}
+          hint={C.driverNotesHint}
+          value={form.notesHas}
+          onChange={(v) => set("notesHas", v)}
+          yes={m.common.yes}
+          no={C.notesNone}
+          error={err("driverNotes") ?? undefined}
+        />
+        {form.notesHas ? (
+          <Field label={C.driverNotes} error={err("driverNotes")}>
+            {(p) => <Textarea {...p} value={form.driverNotes} onChange={(e) => set("driverNotes", e.target.value)} />}
+          </Field>
+        ) : null}
+
+        <YesNo
+          legend={
             <span className="inline-flex items-center gap-1.5">
               <IconLock width={15} height={15} className="text-brand-500" />
-              {C.medicalNotes}
+              {C.medicalQuestion}
             </span>
           }
           hint={C.medicalNotesHint}
-          optional
-          optionalText={m.common.optional}
-          error={err("medicalNotes")}
-        >
-          {(p) => <Textarea {...p} value={form.medicalNotes} onChange={(e) => set("medicalNotes", e.target.value)} />}
-        </Field>
+          value={form.medicalHas}
+          onChange={(v) => set("medicalHas", v)}
+          yes={m.common.yes}
+          no={C.medicalNone}
+          error={err("medicalNotes") ?? undefined}
+        />
+        {form.medicalHas ? (
+          <Field label={C.medicalNotes} error={err("medicalNotes")}>
+            {(p) => <Textarea {...p} value={form.medicalNotes} onChange={(e) => set("medicalNotes", e.target.value)} />}
+          </Field>
+        ) : null}
       </section>
 
       <section className="space-y-4">
         <SectionTitle>{C.emergency}</SectionTitle>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={C.emergencyName} optional optionalText={m.common.optional} error={err("emergencyName")}>
+          <Field label={C.emergencyName} error={err("emergencyName")}>
             {(p) => <Input {...p} value={form.emergencyName} onChange={(e) => set("emergencyName", e.target.value)} autoComplete="off" />}
           </Field>
-          <Field label={C.emergencyPhone} optional optionalText={m.common.optional} error={err("emergencyPhone")}>
+          <Field label={C.emergencyPhone} error={err("emergencyPhone")}>
             {(p) => (
               <Input
                 {...p}

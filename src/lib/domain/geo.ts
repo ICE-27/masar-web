@@ -72,25 +72,63 @@ export interface District {
   lng: number;
 }
 
-/** Same rule as public.resolve_district: a name match nearby, else the nearest centre within 6 km. */
+/**
+ * Arabic written one way and typed another: strips the harakat and tatweel,
+ * folds the alef forms, ya/alef-maqsura and ta-marbuta/ha, and drops the
+ * definite article so "طيبة" matches "الطيبة".
+ */
+function foldDistrictName(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[ً-ْـٰ]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/^(al |ال|ad |ath |ar |as |an )/, "")
+    .trim();
+}
+
+/**
+ * Same rule as public.resolve_district: a name match nearby, else the nearest
+ * centre within 6 km.
+ *
+ * A reviewer found the search saying طيبة while the price said حي أحد. The
+ * cause was that طيبة was not in the districts table, so the fallback below
+ * silently chose the nearest centre instead. The districts are filled in now
+ * and the name match folds Arabic, but the fallback can still pick a
+ * neighbour, so `resolveDistrictMatch` reports which happened and the booking
+ * screen says so rather than quietly pricing a different district.
+ */
 export function resolveDistrict(districts: District[], p: LatLng, name?: string | null): District | null {
+  return resolveDistrictMatch(districts, p, name).district;
+}
+
+export interface DistrictMatch {
+  district: District | null;
+  /** "name" matched what the parent typed; "nearest" is a neighbour we fell back to. */
+  how: "name" | "nearest" | "none";
+}
+
+export function resolveDistrictMatch(districts: District[], p: LatLng, name?: string | null): DistrictMatch {
   const byDist = (a: District, b: District) => distanceM(p, a) - distanceM(p, b);
   const n = (name ?? "").trim();
   if (n.length > 2) {
-    const lower = n.toLowerCase();
+    const folded = foldDistrictName(n);
     const hit = districts
-      .filter(
-        (d) =>
-          (d.nameEn.toLowerCase().includes(lower) ||
-            lower.includes(d.nameEn.replaceAll("Al ", "").toLowerCase()) ||
-            d.nameAr === n ||
-            n.includes(d.nameAr)) &&
-          distanceM(p, d) < 15000,
-      )
+      .filter((d) => {
+        const en = foldDistrictName(d.nameEn);
+        const ar = foldDistrictName(d.nameAr);
+        return (
+          (en === folded || ar === folded || en.includes(folded) || folded.includes(en) || ar.includes(folded) || folded.includes(ar)) &&
+          distanceM(p, d) < 15000
+        );
+      })
       .sort(byDist)[0];
-    if (hit) return hit;
+    if (hit) return { district: hit, how: "name" };
   }
-  return districts.filter((d) => distanceM(p, d) < 6000).sort(byDist)[0] ?? null;
+  const near = districts.filter((d) => distanceM(p, d) < 6000).sort(byDist)[0] ?? null;
+  return { district: near, how: near ? "nearest" : "none" };
 }
 
 /** Average speed used to turn extra distance into minutes (30 km/h in town). */

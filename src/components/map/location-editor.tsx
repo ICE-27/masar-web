@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { PlaceSearch } from "./place-search";
+import { usePlaceSources } from "./use-place-sources";
 import {
   useCallback,
   useEffect,
@@ -93,6 +94,7 @@ export function LocationEditor({
   const L = m.location;
   const { backend } = useAuth();
   const dark = useIsDark();
+  const placeSources = usePlaceSources();
 
   const [point, setPoint] = useState<LatLng | null>(
     initial ? { lat: initial.lat, lng: initial.lng } : null,
@@ -237,7 +239,12 @@ export function LocationEditor({
           <span className="h-px flex-1 bg-[var(--line)]" />
         </div>
 
-        <PlaceSearch locale={locale} m={m} onPick={(r) => place({ lat: r.lat, lng: r.lng }, null, true)} />
+        <PlaceSearch
+          locale={locale}
+          m={m}
+          sources={placeSources}
+          onPick={(r) => place({ lat: r.lat, lng: r.lng }, null, true)}
+        />
 
         <div
           className={cn(

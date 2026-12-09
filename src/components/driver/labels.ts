@@ -23,6 +23,22 @@ export function docLabel(m: AppMessages, kind: DocKind): string {
   return map[kind];
 }
 
+/**
+ * Why Masar asks for each document. Drivers asked outright why a police
+ * clearance from the last 12 months, a first-aid certificate and passenger
+ * insurance were needed, so the reason now sits under each upload.
+ */
+export function docWhy(m: AppMessages, kind: DocKind): string {
+  return m.ops.dw.why[kind];
+}
+
+/** Documents only a bus driver is asked for — the car list is two shorter. */
+export const BUS_ONLY_DOCS: DocKind[] = ["tga_card", "first_aid"];
+
+export function isBusOnlyDoc(kind: DocKind): boolean {
+  return BUS_ONLY_DOCS.includes(kind);
+}
+
 export type WizardSection = "account" | "identity" | "vehicle" | "pricing" | "payout" | "hours" | "review";
 /** The 7 steps of the driver application (the licence is asked with the vehicle, since the vehicle decides its type). */
 export const SECTIONS: WizardSection[] = ["account", "identity", "vehicle", "pricing", "payout", "hours", "review"];

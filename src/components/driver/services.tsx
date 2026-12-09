@@ -6,19 +6,20 @@ import { Alert, Choice, Dialog, Field, Input, Select, SubmitButton } from "@/com
 import { IconChevron, IconPin, IconPlus, IconRoute, IconSpinner, IconTrash } from "@/components/icons";
 import { PlaceSearch } from "@/components/map/place-search";
 import { RouteMap, useIsDark, type MapCircle, type MapMarker } from "@/components/map/route-map-lazy";
-import { EmptyState, ErrorNote, LoadingBlocks, PageTitle, Panel, StatusBadge, Switch, SwitchRow, useLoad } from "@/components/ops/bits";
+import { EmptyState, ErrorNote, LoadingBlocks, PageTitle, Panel, StatusBadge, Switch, SwitchRow, Tabs, useLoad } from "@/components/ops/bits";
 import { cn } from "@/components/ui";
 import type { DriverApplication, ServiceInput, ServiceRecord, Stop } from "@/lib/data";
 import { formatTime, parseTime, timeInput, weekdayNames } from "@/lib/domain/dates";
 import { pathLengthM, pathProject, type District, type Path } from "@/lib/domain/geo";
 import { parseSar, sarInput } from "@/lib/domain/money";
-import { errorText, num, t } from "@/lib/format";
+import { errorText, localized, num, t } from "@/lib/format";
 import type { LatLng, PlaceResult } from "@/lib/geo";
 import { href, type Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
 import { useQueryParam, useNavigate } from "@/lib/nav";
 import { ConflictDialog, conflictFrom } from "./conflict-dialog";
-import { DiscountFields, PriceEditor, initialPriceForms, priceFormsToRows } from "./driver-wizard";
+import { AvailabilityPanels } from "./schedule";
+import { DiscountFields, discountsValid, PriceEditor, initialPriceForms, priceFormsToRows } from "./driver-wizard";
 import { CITIES_AR } from "./labels";
 import type { ConflictReport } from "@/lib/data";
 
@@ -31,6 +32,13 @@ export function ServicesSection({ m, locale }: { m: AppMessages; locale: Locale 
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const qNew = useQueryParam("new");
   const qId = useQueryParam("id");
+  // Drivers read a separate "Schedule" page as the same thing as "Services",
+  // so hours and days off are a tab here instead of a page of their own.
+  const qTab = useQueryParam("tab");
+  const [tab, setTab] = useState<"routes" | "availability">("routes");
+  useEffect(() => {
+    if (qTab === "hours" || qTab === "availability") setTab("availability");
+  }, [qTab]);
   useEffect(() => {
     if (qNew) setEditing("new");
     else if (qId) setEditing(qId);
@@ -70,11 +78,24 @@ export function ServicesSection({ m, locale }: { m: AppMessages; locale: Locale 
         title={S.title}
         subtitle={S.subtitle}
         action={
-          <button type="button" onClick={() => setEditing("new")} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-500 px-5 text-sm font-semibold text-white hover:bg-brand-600">
-            <IconPlus width={18} height={18} /> {S.new}
-          </button>
+          tab === "routes" ? (
+            <button type="button" onClick={() => setEditing("new")} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-500 px-5 text-sm font-semibold text-white hover:bg-brand-600">
+              <IconPlus width={18} height={18} /> {S.new}
+            </button>
+          ) : undefined
         }
       />
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        label={S.tabsLabel}
+        items={[
+          { value: "routes", label: S.tabServices, count: list.data?.length || undefined },
+          { value: "availability", label: S.tabAvailability },
+        ]}
+      />
+      {tab === "availability" ? <AvailabilityPanels m={m} locale={locale} /> : null}
+      {tab === "availability" ? null : <>
       <ErrorNote m={m} error={list.error} className="mb-4" />
       {list.loading && !list.data ? (
         <LoadingBlocks />
@@ -86,7 +107,7 @@ export function ServicesSection({ m, locale }: { m: AppMessages; locale: Locale 
             <li key={s.id} className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-semibold">{s.name}</p>
+                  <p className="font-semibold">{localized(locale, s.nameAr, s.name)}</p>
                   <p className="mt-0.5 text-sm text-muted">{locale === "ar" ? s.destination.nameAr : s.destination.nameEn}</p>
                 </div>
                 <StatusBadge status={s.status === "active" ? "confirmed" : "draft"} label={s.status === "active" ? S.active : S.paused} />
@@ -111,6 +132,7 @@ export function ServicesSection({ m, locale }: { m: AppMessages; locale: Locale 
           ))}
         </ul>
       )}
+      </>}
     </>
   );
 }
@@ -168,6 +190,7 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
   const districts = useLoad(() => backend.listDistricts(), [backend]);
   const existing = useLoad<ServiceRecord | null>(() => (id ? backend.driverService(id) : Promise.resolve(null)), [backend, id]);
   const [name, setName] = useState("");
+  const [nameAr, setNameAr] = useState("");
   const [kind, setKind] = useState<"school" | "activity">("school");
   const [destId, setDestId] = useState("");
   const [custom, setCustom] = useState<{ name: string; lat: number; lng: number } | null>(null);
@@ -178,8 +201,7 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
   const [routeFailed, setRouteFailed] = useState(false);
   const [mode, setMode] = useState<Mode>(null);
   const [focus, setFocus] = useState<{ lat: number; lng: number; key: number } | null>(null);
-  const [accepts, setAccepts] = useState<"boys" | "girls" | "">(app.driver.gender === "female" ? "girls" : "");
-  const [maxKids, setMaxKids] = useState(4);
+  const [accepts, setAccepts] = useState<"boys" | "girls" | "both" | "">(app.driver.gender === "female" ? "girls" : "");
   const [days, setDays] = useState<number[]>([0, 1, 2, 3, 4]);
   const [outbound, setOutbound] = useState(true);
   const [ps, setPs] = useState(375);
@@ -189,15 +211,18 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
   const [rd, setRd] = useState(795);
   const [re, setRe] = useState(840);
   const [seats, setSeats] = useState(vehicle.seats ?? 4);
-  useEffect(() => {
-    setMaxKids((k) => Math.min(k, Math.max(1, seats)));
-  }, [seats]);
-  const [shared, setShared] = useState(true);
-  const [exclusive, setExclusive] = useState(false);
+  // "Most children per family" was a cap drivers did not want to set and
+  // parents tripped over, so a family may take as many seats as the vehicle has.
+  const maxKids = Math.max(1, seats);
   const [coverage, setCoverage] = useState<Record<string, string>>({});
   const [forms, setForms] = useState(() => initialPriceForms(vehicle.type, app.pricing));
   const [t1, setT1] = useState(app.driver.discountT1Pct);
   const [t2, setT2] = useState(app.driver.discountT2Pct);
+  // Drivers asked to set the day thresholds themselves rather than live with
+  // the platform's 10 and 20, and to decide their own sibling discount.
+  const [t1Days, setT1Days] = useState(10);
+  const [t2Days, setT2Days] = useState(20);
+  const [sibling, setSibling] = useState(0);
   const [reach, setReach] = useState<Reach>("same");
   const [active, setActive] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -212,13 +237,13 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
     if (!s || loaded.current) return;
     loaded.current = true;
     setName(s.name);
+    setNameAr(s.nameAr ?? "");
     setKind(s.kind === "activity" ? "activity" : "school");
     setDestId(s.destination.id);
     setStart(s.start);
     setStops(s.stops ?? []);
     setRoad(s.path.length > 2 + (s.stops?.length ?? 0) ? { path: s.path, distanceM: s.distanceM ?? 0, durationS: s.durationS ?? 0 } : null);
-    setAccepts(s.accepts === "boys" || s.accepts === "girls" ? s.accepts : "");
-    setMaxKids(s.maxChildrenPerFamily);
+    setAccepts(s.accepts === "boys" || s.accepts === "girls" || s.accepts === "both" ? s.accepts : "");
     if (s.schedule) {
       setDays(s.schedule.days);
       setOutbound(s.schedule.outbound);
@@ -230,12 +255,13 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
       setRe(s.schedule.returnEndMin ?? 840);
       setSeats(s.schedule.seats);
     }
-    setShared(s.sharedEnabled);
-    setExclusive(s.exclusiveEnabled);
     setCoverage(Object.fromEntries(s.coverage.map((c) => [c.districtId, sarInput(c.surchargeH)])));
     setForms(initialPriceForms(vehicle.type, s.pricing.map((p) => ({ ...p, enabled: true }))));
     setT1(s.discounts.t1Pct);
     setT2(s.discounts.t2Pct);
+    setT1Days(s.discounts.t1Days ?? 10);
+    setT2Days(s.discounts.t2Days ?? 20);
+    setSibling(s.discounts.siblingPct ?? 0);
     setReach(s.limits.maxPickupM <= 1500 ? "same" : "near");
     setActive(s.status === "active");
   }, [existing.data, vehicle.type]);
@@ -381,9 +407,12 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
     if (!outbound && !ret) return m.errors.fixBelow;
     const rows = priceFormsToRows(forms);
     if (!rows || !rows.some((r) => r.enabled)) return errorText(m, "pricing_required");
+    if (!discountsValid(t1Days, t2Days, t2)) return t(m.ops.dw.pricing.tiersOutOfOrder, { n: num(t1Days, locale) });
     const enabled = rows.filter((r) => r.enabled);
-    const sharedOn = shared && enabled.some((r) => r.serviceType === "shared_car" || r.serviceType === "shared_bus");
-    const exclOn = exclusive && enabled.some((r) => r.serviceType === "exclusive_car" || r.serviceType === "whole_bus");
+    // Which of the two a parent may book follows straight from the price cards
+    // the driver switched on.
+    const sharedOn = enabled.some((r) => r.serviceType === "shared_car" || r.serviceType === "shared_bus");
+    const exclOn = enabled.some((r) => r.serviceType === "exclusive_car" || r.serviceType === "whole_bus");
     if (!sharedOn && !exclOn) return errorText(m, "pricing_required");
     return {
       ...(id ? { id } : {}),
@@ -395,12 +424,13 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
       path,
       distanceM,
       durationS,
+      nameAr: nameAr.trim() || null,
       accepts,
       maxChildrenPerFamily: maxKids,
       sharedEnabled: sharedOn,
       exclusiveEnabled: exclOn,
       limits: REACH_LIMITS[reach],
-      discounts: { t1Pct: t1, t2Pct: t2 },
+      discounts: { t1Pct: t1, t2Pct: t2, t1Days, t2Days, siblingPct: sibling },
       schedule: {
         days: [...days].sort(),
         outbound,
@@ -474,8 +504,6 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
   if (existing.error) return <ErrorNote m={m} error={existing.error} />;
 
   const names = weekdayNames(locale, "short");
-  const sharedType = vehicle.type === "car" ? "shared_car" : "shared_bus";
-  const exclType = vehicle.type === "car" ? "exclusive_car" : "whole_bus";
   const modeBtn = (v: Exclude<Mode, null>, label: ReactNode, disabled = false) => (
     <button
       type="button"
@@ -504,54 +532,33 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
       <div className="space-y-6">
         <Panel title={S.basics}>
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field label={S.name} hint={S.nameHint} className="sm:col-span-2">
-              {(p) => <Input {...p} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />}
+            {/* Both languages: parents on the Arabic page were reading route
+                names in English. Either one covers for the other. */}
+            <Field label={S.nameAr} hint={S.nameHint}>
+              {(p) => <Input {...p} maxLength={120} dir="rtl" value={nameAr} onChange={(e) => setNameAr(e.target.value)} />}
+            </Field>
+            <Field label={S.nameEn}>
+              {(p) => <Input {...p} maxLength={120} dir="ltr" className="rtl:text-right" value={name} onChange={(e) => setName(e.target.value)} />}
             </Field>
             <div className="sm:col-span-2">
               <Choice<"school" | "activity"> name="kind" legend={S.kind} columns={2} value={kind} onChange={setKind} options={(["school", "activity"] as const).map((k) => ({ value: k, label: C.kinds[k] }))} />
             </div>
+            {/* The destination used to be set here as well as on the route map
+                below — the same label, hint, search box and "pick on map"
+                button twice over. It now lives only with the route, where the
+                map already is. */}
             <div className="sm:col-span-2">
-              <p className="mb-1.5 text-sm font-medium">{S.destination}</p>
-              <p className="mb-2 text-xs text-muted">{S.destinationHint}</p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <div className="flex-1">
-                  <PlaceSearch m={m} locale={locale} placeholder={S.destSearch} onPick={pickDestination} extra={knownMatches} />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("dest");
-                    mapRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-                  }}
-                  className="inline-flex min-h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[var(--line)] px-4 text-sm font-medium hover:border-brand-400"
-                >
-                  <IconPin width={16} height={16} /> {S.destOnMap}
-                </button>
-              </div>
-              {known ? (
-                <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-sm font-medium text-brand-800 dark:bg-brand-900/40 dark:text-brand-100">
-                  <IconPin width={14} height={14} /> {locale === "ar" ? known.nameAr : known.nameEn}
-                </p>
-              ) : custom ? (
-                <div className="mt-3 max-w-md">
-                  <Field label={S.destName} hint={S.destPicked}>
-                    {(p) => <Input {...p} maxLength={120} value={custom.name} onChange={(e) => setCustom((c) => (c ? { ...c, name: e.target.value } : c))} />}
-                  </Field>
-                </div>
-              ) : null}
+              {/* "Boys and girls" was missing, so a driver with a mixed bus had
+                  no way to say so even though the service already stored it. */}
+              <Choice<"boys" | "girls" | "both">
+                name="accepts"
+                legend={S.accepts}
+                columns={3}
+                value={accepts}
+                onChange={setAccepts}
+                options={(["boys", "girls", "both"] as const).map((v) => ({ value: v, label: C.accepts[v] }))}
+              />
             </div>
-            <div className="sm:col-span-2">
-              <Choice<"boys" | "girls"> name="accepts" legend={S.accepts} columns={2} value={accepts} onChange={setAccepts} options={(["boys", "girls"] as const).map((v) => ({ value: v, label: C.accepts[v] }))} />
-            </div>
-            <Field label={S.maxChildren}>
-              {(p) => (
-                <Select {...p} value={maxKids} onChange={(e) => setMaxKids(Number(e.target.value))}>
-                  {Array.from({ length: Math.max(1, Math.min(6, seats)) }, (_, k) => k + 1).map((n) => (
-                    <option key={n} value={n}>{num(n, locale)}</option>
-                  ))}
-                </Select>
-              )}
-            </Field>
           </div>
         </Panel>
 
@@ -619,10 +626,20 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
             {dest ? (
               <li className="flex items-center gap-3 text-sm">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-400 text-brand-950"><IconPin width={14} height={14} /></span>
-                <span className="flex-1 font-medium">{dest.name || S.destination}</span>
+                <span className="flex-1 font-medium">{known ? (locale === "ar" ? known.nameAr : known.nameEn) : dest.name || S.destination}</span>
               </li>
             ) : null}
           </ol>
+          {/* Naming a place the driver dropped themselves, so parents see a
+              real destination name rather than coordinates. */}
+          {!known && custom ? (
+            <div className="mt-4 max-w-md">
+              <Field label={S.destName} hint={S.destPicked}>
+                {(p) => <Input {...p} maxLength={120} value={custom.name} onChange={(e) => setCustom((c) => (c ? { ...c, name: e.target.value } : c))} />}
+              </Field>
+            </div>
+          ) : null}
+          {!dest ? <p className="mt-4 text-sm text-accent-700 dark:text-accent-300">{S.destinationHint}</p> : null}
           {points.length > 1 ? (
             <p className="mt-3 text-sm text-muted">
               {S.distance}: {t(C.km, { n: num(Math.round(distanceM / 100) / 10, locale) })} · {S.duration}: {t(C.min, { n: num(Math.round(durationS / 60), locale) })}
@@ -722,12 +739,24 @@ function ServiceEditor({ m, locale, app, id, onDone }: { m: AppMessages; locale:
         </Panel>
 
         <Panel title={S.pricing}>
-          <div className="mb-4 grid gap-x-8 rounded-2xl border border-[var(--line)] px-4 py-1 sm:grid-cols-2">
-            <SwitchRow label={C.serviceTypes[sharedType]} checked={shared} onChange={setShared} />
-            <SwitchRow label={C.serviceTypes[exclType]} checked={exclusive} onChange={setExclusive} />
-          </div>
+          {/* These two used to be switches here as well as "Offer this" inside
+              each price card below — the same two choices, with the same
+              labels, twice. The price cards are the single switch now. */}
           <PriceEditor m={m} locale={locale} forms={forms} setForms={setForms} seats={vehicle.seats} />
-          <DiscountFields m={m} locale={locale} t1={t1} t2={t2} setT1={setT1} setT2={setT2} />
+          <DiscountFields
+            m={m}
+            locale={locale}
+            t1={t1}
+            t2={t2}
+            setT1={setT1}
+            setT2={setT2}
+            t1Days={t1Days}
+            t2Days={t2Days}
+            setT1Days={setT1Days}
+            setT2Days={setT2Days}
+            sibling={sibling}
+            setSibling={setSibling}
+          />
         </Panel>
 
         <Panel>

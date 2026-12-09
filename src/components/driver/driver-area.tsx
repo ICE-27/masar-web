@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { SeatsToFill } from "@/components/driver/seats-to-fill";
 import { Alert, Dialog, Field, Select, SubmitButton, Textarea } from "@/components/form";
-import { IconCalendar, IconChart, IconChevron, IconHome, IconInbox, IconMoney, IconPhone, IconPin, IconRoute, IconUsers } from "@/components/icons";
+import { IconChart, IconChevron, IconHome, IconInbox, IconMoney, IconPhone, IconPin, IconRoute, IconUsers } from "@/components/icons";
 import { AppLink as Link } from "@/components/link";
 import { AreaShell, type AreaNavItem } from "@/components/ops/area-shell";
 import {
@@ -49,10 +49,11 @@ export function DriverArea({ locale, m, section }: { locale: Locale; m: AppMessa
     { key: "leads", path: "/driver/leads", label: m.ops.leads.nav, icon: (p) => <IconUsers {...p} /> },
     { key: "bookings", path: "/driver/bookings", label: N.bookings, icon: (p) => <IconUsers {...p} /> },
     { key: "services", path: "/driver/services", label: N.services, icon: (p) => <IconRoute {...p} /> },
-    { key: "schedule", path: "/driver/schedule", label: N.schedule, icon: (p) => <IconCalendar {...p} />, mobile: false },
     { key: "earnings", path: "/driver/earnings", label: N.earnings, icon: (p) => <IconMoney {...p} />, mobile: false },
   ];
-  const here = items.find((i) => i.key === section)!.path;
+  // "Schedule" is no longer a page of its own — hours and days off are a tab on
+  // Services. The route still resolves so old links and bookmarks work.
+  const here = items.find((i) => i.key === section)?.path ?? "/driver/services";
   return (
     <AreaShell locale={locale} m={m} items={items} active={section} roles={["driver"]} label={m.ops.nav.driverHome} here={here}>
       {section === "today" ? <TripDay m={m} locale={locale} /> : null}
@@ -62,6 +63,7 @@ export function DriverArea({ locale, m, section }: { locale: Locale; m: AppMessa
       {section === "bookings" ? <DriverBookings m={m} locale={locale} /> : null}
       {section === "services" ? <ServicesSection m={m} locale={locale} /> : null}
       {section === "schedule" ? <ScheduleSection m={m} locale={locale} /> : null}
+      {/* kept so /driver/schedule still renders for anyone with the old link */}
       {section === "earnings" ? <EarningsSection m={m} locale={locale} /> : null}
     </AreaShell>
   );

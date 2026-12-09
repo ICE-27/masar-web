@@ -57,12 +57,14 @@ export function parseCoordinates(input: string): LatLng | null {
 type Feature = { geometry: { coordinates: [number, number] }; properties: Record<string, string | undefined> };
 
 async function photonSearch(query: string, locale: Locale, signal?: AbortSignal): Promise<PlaceResult[]> {
+  // lat/lon bias the ranking towards the launch area without a hard bbox.
+  // The bbox was dropping places just outside it, which read as "the map
+  // doesn't search for places" when the parent's school sat over the line.
   const params = new URLSearchParams({
     q: query,
-    limit: "6",
+    limit: "8",
     lat: String(DEFAULT_CENTER.lat),
     lon: String(DEFAULT_CENTER.lng),
-    bbox: `${b.west},${b.south},${b.east},${b.north}`,
   });
   if (locale === "en") params.set("lang", "en");
   const res = await fetch(`https://photon.komoot.io/api/?${params}`, { signal });
@@ -82,11 +84,13 @@ async function nominatimSearch(query: string, locale: Locale, signal?: AbortSign
   const params = new URLSearchParams({
     format: "jsonv2",
     q: query,
-    limit: "6",
+    limit: "8",
     countrycodes: "sa",
     addressdetails: "1",
     "accept-language": locale,
+    // A preference, not a fence: bounded=0 keeps results just outside it.
     viewbox: `${b.west},${b.north},${b.east},${b.south}`,
+    bounded: "0",
   });
   const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, { signal });
   if (!res.ok) throw new Error(`search ${res.status}`);

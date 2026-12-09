@@ -39,6 +39,11 @@ const en = {
   home: {
     badge: "Now serving the Eastern Province",
     purpose: "Safe, reliable transport for children, to and from school.",
+    femaleDrivers: {
+      title: "Female drivers for girls",
+      body: "Filter for women drivers in a private car, or a bus with a female attendant on board. Several mothers told us an attendant inside the vehicle matters more to them than cameras.",
+      cta: "See female drivers",
+    },
     pay: {
       title: "Pay the way you already pay",
       methods: ["mada", "Apple Pay", "Visa", "Mastercard", "STC Pay", "Masar Wallet"],

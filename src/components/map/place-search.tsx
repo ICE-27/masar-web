@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { IconPin, IconSearch, IconSpinner } from "@/components/icons";
 import { cn } from "@/components/ui";
 import { osmGeocoder, type PlaceResult } from "@/lib/geo";
+import { searchLocalPlaces, type LocalSearchSources } from "@/lib/places";
 import type { Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
 
@@ -14,6 +15,7 @@ export function PlaceSearch({
   onPick,
   placeholder,
   extra,
+  sources,
 }: {
   locale: Locale;
   m: AppMessages;
@@ -21,6 +23,13 @@ export function PlaceSearch({
   placeholder?: string;
   /** Places to offer before the map search results (e.g. known schools). */
   extra?: (query: string) => PlaceResult[];
+  /**
+   * Masar's own destinations and districts, matched in the browser before any
+   * network call. Landmarks are always included: parents said they would
+   * rather name a mall or a hospital than an address, and OpenStreetMap knows
+   * almost none of them.
+   */
+  sources?: LocalSearchSources;
 }) {
   const L = m.location;
   const id = useId();
@@ -34,30 +43,37 @@ export function PlaceSearch({
 
   useEffect(() => {
     const query = q.trim();
-    if (query.length < 3) {
+    // Two characters, not three: Arabic district and landmark names are short.
+    if (query.length < 2) {
       setResults([]);
       setStatus("idle");
       return;
     }
+    // Everything Masar already knows, shown the moment it is typed. No wait,
+    // no network, and it works when OpenStreetMap is slow or unreachable.
+    const local = [...searchLocalPlaces(query, locale, sources ?? {}), ...(extra?.(query) ?? [])];
+    setResults(local);
+    setActive(-1);
+    if (local.length) setStatus("idle");
+
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
-      setStatus("loading");
+      setStatus(local.length ? "idle" : "loading");
       try {
-        const own = extra?.(query) ?? [];
         let r: PlaceResult[] = [];
         try {
           r = await osmGeocoder.search(query, locale, ctrl.signal);
         } catch (e) {
-          if (!own.length) throw e;
+          if (!local.length) throw e;
         }
-        r = [...own, ...r];
-        setResults(r);
-        setActive(-1);
-        setStatus(r.length ? "idle" : "empty");
+        const seen = new Set(local.map((x) => `${x.lat.toFixed(3)},${x.lng.toFixed(3)}`));
+        const merged = [...local, ...r.filter((x) => !seen.has(`${x.lat.toFixed(3)},${x.lng.toFixed(3)}`))];
+        setResults(merged);
+        setStatus(merged.length ? "idle" : "empty");
       } catch {
-        if (!ctrl.signal.aborted) setStatus("error");
+        if (!ctrl.signal.aborted) setStatus(local.length ? "idle" : "error");
       }
-    }, 350);
+    }, 300);
     return () => {
       clearTimeout(timer);
       ctrl.abort();
@@ -98,7 +114,7 @@ export function PlaceSearch({
     }
   }
 
-  const showList = open && q.trim().length >= 3;
+  const showList = open && q.trim().length >= 2;
 
   return (
     <div ref={boxRef} className="relative">

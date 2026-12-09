@@ -73,7 +73,10 @@ export const loginSchema = z.object({
   password: z.string().min(1, "passwordRequired"),
 });
 
-const optionalPhone = z
+// A phone that may be left blank. The child's emergency number used this
+// until an expert review found parents skipping it; that one is required now,
+// and this is kept for any field where blank is genuinely acceptable.
+export const optionalPhone = z
   .string()
   .trim()
   .transform((v, ctx) => {
@@ -116,10 +119,48 @@ export const childSchema = z.object({
   grade: z.string().trim().max(40, "tooLong"),
   driverNotes: z.string().trim().max(500, "tooLong"),
   medicalNotes: z.string().trim().max(500, "tooLong"),
-  emergencyName: z.string().trim().max(80, "tooLong"),
-  emergencyPhone: optionalPhone,
+  // Child safety details used to be optional, and an expert review flagged
+  // that most parents left them blank. An emergency contact is now required,
+  // and the medical and driver questions must be answered one way or the
+  // other — "none" is a fine answer, silence is not.
+  emergencyName: z.string().trim().min(2, "emergencyNameRequired").max(80, "tooLong"),
+  emergencyPhone: z
+    .string()
+    .trim()
+    .transform((v, ctx) => {
+      if (!v) {
+        ctx.addIssue({ code: "custom", message: "emergencyPhoneRequired" });
+        return z.NEVER;
+      }
+      const n = normalizeSaudiMobile(v);
+      if (!n) {
+        ctx.addIssue({ code: "custom", message: "phoneInvalid" });
+        return z.NEVER;
+      }
+      return n;
+    }),
   authorizedPickups: z.array(pickupSchema).max(5),
 });
+
+/**
+ * The two safety questions, answered rather than left blank. "yes" needs the
+ * detail; "no" records that the parent was asked and said there was nothing.
+ */
+export const NO_MEDICAL = "__none__";
+
+export function safetyAnswerProblems(a: {
+  medicalHas: boolean | null;
+  medicalNotes: string;
+  notesHas: boolean | null;
+  driverNotes: string;
+}): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (a.medicalHas === null) out.medicalNotes = "medicalAnswerRequired";
+  else if (a.medicalHas && a.medicalNotes.trim().length < 2) out.medicalNotes = "medicalDetailRequired";
+  if (a.notesHas === null) out.driverNotes = "notesAnswerRequired";
+  else if (a.notesHas && a.driverNotes.trim().length < 2) out.driverNotes = "notesDetailRequired";
+  return out;
+}
 
 export const addressDetailsSchema = z.object({
   city: z.string().trim().max(80, "tooLong"),
@@ -167,4 +208,14 @@ export const COVERAGE_BOUNDS = {
 export function inCoverage(lat: number, lng: number): boolean {
   const b = COVERAGE_BOUNDS;
   return lat >= b.south && lat <= b.north && lng >= b.west && lng <= b.east;
+}
+
+/**
+ * A Saudi VAT registration number: 15 digits, starting and ending with 3.
+ * Without one on the invoice, ZATCA does not treat it as a tax invoice —
+ * a reviewer flagged the field sitting empty.
+ */
+export function validVatNumber(v: string): boolean {
+  const n = v.replace(/\D/g, "");
+  return n.length === 15 && n.startsWith("3") && n.endsWith("3");
 }

@@ -501,6 +501,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async cancelBooking(id, reason, refundTo) {
       return rpc("cancel_booking", { p_booking: id, p_reason: reason, p_refund_to: refundTo });
     },
+    async setAbsent(id, date, absent) {
+      return rpc("parent_set_absent", { p_booking: id, p_date: date, p_absent: absent });
+    },
     async wallet() {
       return rpc("wallet_summary");
     },

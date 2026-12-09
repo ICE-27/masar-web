@@ -14,7 +14,7 @@ import { addDays, formatDate, formatTime, riyadhToday, startOfMonth, weekdayName
 import { matchService } from "@/lib/domain/match";
 import { formatSar } from "@/lib/domain/money";
 import { isExclusive } from "@/lib/domain/pricing";
-import { errorText, num, t } from "@/lib/format";
+import { errorText, localized, num, t, yearText } from "@/lib/format";
 import { href, type Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
 import { useQueryParam } from "@/lib/nav";
@@ -73,7 +73,7 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
           <div className="min-w-0 space-y-6">
             <header className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-5 sm:p-6">
               <p className="text-sm font-semibold text-brand-600 dark:text-brand-300">{C.kinds[s.kind]}</p>
-              <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{s.name}</h1>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{localized(locale, s.nameAr, s.name)}</h1>
               <p className="mt-1 text-muted">{destName}</p>
               <div className="mt-4 flex flex-wrap gap-2 text-xs">
                 <span className="rounded-full bg-[var(--page-subtle)] px-2.5 py-1">{C.accepts[s.accepts]}</span>
@@ -154,7 +154,7 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
 
             <Panel title={S.vehicle}>
               <p className="flex items-center gap-2 font-medium">
-                {v.type === "bus" ? <IconBus /> : <IconCar />} {[v.make, v.model, v.year].filter(Boolean).join(" ")} · {v.color ? `${valueLabel("color", v.color, locale)} · ` : ""}{t(C.seats, { n: num(v.seats ?? 0, locale) })}
+                {v.type === "bus" ? <IconBus /> : <IconCar />} {[v.make, v.model, yearText(v.year, locale)].filter(Boolean).join(" ")} · {v.color ? `${valueLabel("color", v.color, locale)} · ` : ""}{t(C.seats, { n: num(v.seats ?? 0, locale) })}
               </p>
               <p className="mt-1 text-sm text-muted">{v.type === "car" ? (v.carCategory ? C.carCategories[v.carCategory] : "") : v.busType ? C.busTypes[v.busType] : ""}</p>
               <ul className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -187,7 +187,7 @@ export function ServicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
                     {d.languages.length ? ` · ${d.languages.join(" · ")}` : ""}
                     {d.memberSince ? ` · ${t(S.memberSince, { date: formatDate(riyadhDay(d.memberSince), locale) })}` : ""}
                   </p>
-                  {d.bio ? <p className="mt-2 text-sm">“{d.bio}”</p> : null}
+                  {localized(locale, d.bioAr, d.bio) ? <p className="mt-2 text-sm">“{localized(locale, d.bioAr, d.bio)}”</p> : null}
                   {d.rating !== null && d.ratings > 0 ? (
                     <p className="mt-2 text-sm font-semibold text-amber-700 dark:text-amber-300">
                       <span aria-hidden>★</span> {num(d.rating, locale)}{" "}

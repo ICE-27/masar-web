@@ -1,4 +1,5 @@
 import { AppLink as Link } from "@/components/link";
+import { IconUsers } from "@/components/icons";
 import { Accordion } from "@/components/accordion";
 import { HowTabs } from "@/components/how-tabs";
 import { TripPreview } from "@/components/trip-preview";
@@ -86,6 +87,26 @@ export default async function HomePage({
                   {h.secondaryCta}
                 </ButtonLink>
               </div>
+
+              {/* Masar's point of difference, which mothers raised more than
+                  anything else. It was buried in the "why" list far down the
+                  page, so it sits in the hero with a link that applies the
+                  filter — not just a claim, a way to act on it. */}
+              <Link
+                href={`${href(locale, "/search")}?gender=female`}
+                className="mt-8 flex items-start gap-3 rounded-2xl border border-accent-300 bg-accent-50 p-4 transition-colors hover:border-accent-400 dark:border-accent-700/50 dark:bg-accent-700/15"
+              >
+                <span aria-hidden className="mt-0.5 shrink-0 text-accent-700 dark:text-accent-200">
+                  <IconUsers width={20} height={20} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-semibold text-accent-900 dark:text-accent-100">{h.femaleDrivers.title}</span>
+                  <span className="mt-0.5 block text-sm text-accent-800 dark:text-accent-200/90">{h.femaleDrivers.body}</span>
+                  <span className="mt-1.5 inline-block text-sm font-semibold text-accent-900 underline underline-offset-4 dark:text-accent-100">
+                    {h.femaleDrivers.cta}
+                  </span>
+                </span>
+              </Link>
 
               <ul className="mt-9 space-y-2.5">
                 {h.trust.items.map((item) => (

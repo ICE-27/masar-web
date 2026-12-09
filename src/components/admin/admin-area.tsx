@@ -3,21 +3,21 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Alert, Field, Input, Select, SubmitButton, Textarea } from "@/components/form";
-import { IconBus, IconCalendar, IconCar, IconChart, IconCheck, IconChevron, IconClock, IconDownload, IconMoney, IconRoute, IconSettings, IconStar, IconUser, IconUsers, IconX } from "@/components/icons";
+import { IconBus, IconCalendar, IconCar, IconChart, IconCheck, IconChevron, IconClock, IconDownload, IconInbox, IconMoney, IconRoute, IconSettings, IconStar, IconUser, IconUsers, IconX } from "@/components/icons";
 import { AreaShell, type AreaNavItem } from "@/components/ops/area-shell";
 import { EmptyState, ErrorNote, KeyRow, LoadingBlocks, PageTitle, Panel, PlatePreview, Sar, Stat, StatusBadge, Switch, Tabs, useLoad } from "@/components/ops/bits";
 import { cn } from "@/components/ui";
-import type { AdminActivity, AdminBooking, AdminFeedback, AdminOverview, AdminParent, AdminService, BookingStatus, DocKind, DriverApplication, DriverDoc, PayoutRun, QueueItem, SettingsMap } from "@/lib/data";
-import { formatClock, formatDate, formatMonth, formatStamp, riyadhDay } from "@/lib/domain/dates";
+import type { AdminActivity, AdminBooking, AdminFeedback, AdminOverview, AdminParent, AdminRouteRequest, AdminService, BookingStatus, DocKind, DriverApplication, DriverDoc, PayoutRun, QueueItem, SettingsMap } from "@/lib/data";
+import { formatClock, formatDate, formatMonth, formatStamp, riyadhDay, weekdayNames } from "@/lib/domain/dates";
 import { formatSar } from "@/lib/domain/money";
-import { errorText, num, t } from "@/lib/format";
+import { errorText, localized, num, t, yearText } from "@/lib/format";
 import { href, type Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
 import { useQueryParam, useNavigate } from "@/lib/nav";
-import { formatSaudiMobile } from "@/lib/validation";
+import { formatSaudiMobile, validVatNumber } from "@/lib/validation";
 import { docLabel, valueLabel } from "@/components/driver/labels";
 
-export type AdminSection = "overview" | "drivers" | "bookings" | "parents" | "services" | "feedback" | "activity" | "payouts" | "settings";
+export type AdminSection = "overview" | "drivers" | "bookings" | "parents" | "services" | "requests" | "feedback" | "activity" | "payouts" | "settings";
 
 export function AdminArea({ locale, m, section }: { locale: Locale; m: AppMessages; section: AdminSection }) {
   const N = m.ops.admin.nav;
@@ -28,6 +28,9 @@ export function AdminArea({ locale, m, section }: { locale: Locale; m: AppMessag
     { key: "bookings", path: "/admin/bookings", label: N.bookings, icon: (p) => <IconCalendar {...p} /> },
     { key: "parents", path: "/admin/parents", label: N2.parents, icon: (p) => <IconUser {...p} />, mobile: false },
     { key: "services", path: "/admin/services", label: N2.services, icon: (p) => <IconRoute {...p} />, mobile: false },
+    // The route requests a parent or a visitor files. admin_route_requests()
+    // existed with no page to show it, so nobody at Masar saw them.
+    { key: "requests", path: "/admin/requests", label: N2.routeRequests, icon: (p) => <IconInbox {...p} />, mobile: false },
     { key: "feedback", path: "/admin/feedback", label: N2.feedback, icon: (p) => <IconStar {...p} />, mobile: false },
     { key: "activity", path: "/admin/activity", label: N2.activity, icon: (p) => <IconClock {...p} /> },
     { key: "payouts", path: "/admin/payouts", label: N.payouts, icon: (p) => <IconMoney {...p} />, mobile: false },
@@ -40,6 +43,7 @@ export function AdminArea({ locale, m, section }: { locale: Locale; m: AppMessag
       {section === "bookings" ? <Bookings m={m} locale={locale} /> : null}
       {section === "parents" ? <Parents m={m} locale={locale} /> : null}
       {section === "services" ? <Services m={m} locale={locale} /> : null}
+      {section === "requests" ? <RouteRequests m={m} locale={locale} /> : null}
       {section === "feedback" ? <Feedback m={m} locale={locale} /> : null}
       {section === "activity" ? <Activity m={m} locale={locale} /> : null}
       {section === "payouts" ? <Payouts m={m} locale={locale} /> : null}
@@ -253,7 +257,7 @@ function DriverReview({ m, locale, id, onBack }: { m: AppMessages; locale: Local
           </Panel>
           {v ? (
             <Panel title={m.ops.dw.steps.vehicle}>
-              <p className="flex items-center gap-2 font-medium">{v.type === "bus" ? <IconBus /> : <IconCar />} {[v.make, v.model, v.year ? num(v.year, locale).replace(/[٬,]/g, "") : null, valueLabel("color", v.color, locale)].filter(Boolean).join(" · ")}</p>
+              <p className="flex items-center gap-2 font-medium">{v.type === "bus" ? <IconBus /> : <IconCar />} {[v.make, v.model, yearText(v.year, locale) || null, valueLabel("color", v.color, locale)].filter(Boolean).join(" · ")}</p>
               <p className="mt-1 text-sm text-muted">{t(m.ops.common.seats, { n: num(v.seats ?? 0, locale) })}</p>
               {v.plateDigits ? <div className="mt-3"><PlatePreview digits={v.plateDigits} letters={v.plateLetters ?? ""} /></div> : null}
             </Panel>
@@ -446,7 +450,7 @@ function Bookings({ m, locale }: { m: AppMessages; locale: Locale }) {
           <table className="w-full min-w-[56rem] text-sm">
             <thead className="border-b border-[var(--line)] text-xs text-muted">
               <tr>
-                {[A.cols.code, A.cols.trip, A.cols.driver, A.cols.days, A.cols.total, A.cols.fee, m.ops.adm2.status, ""].map((h, i) => (
+                {[A.cols.code, m.ops.adm2.status, A.cols.trip, A.cols.driver, A.cols.days, A.cols.total, A.cols.fee, ""].map((h, i) => (
                   <th key={i} className="px-4 py-3 text-start font-medium">{h}</th>
                 ))}
               </tr>
@@ -471,6 +475,9 @@ function BookingRow({ m, locale, b, open, onToggle }: { m: AppMessages; locale: 
     <>
       <tr className={cn(open && "bg-[var(--page-subtle)]")}>
         <td className="px-4 py-3"><bdi dir="ltr" className="font-mono text-xs">{b.code}</bdi><p className="text-xs text-muted">{formatStamp(b.createdAt, locale)}</p></td>
+        {/* A reviewer could not see the status without scrolling the table
+            sideways, so it sits next to the code now. */}
+        <td className="px-4 py-3"><StatusBadge status={b.status} label={C.bookingStatus[b.status]} /></td>
         <td className="px-4 py-3"><p className="font-medium">{b.serviceName}</p><p className="text-xs text-muted">{b.parentName ?? b.parentFirstName} · {b.children.map((c) => c.firstName).join(locale === "ar" ? "، " : ", ")}</p></td>
         <td className="px-4 py-3">{(locale === "ar" ? b.driverName : b.driverNameEn) ?? "—"}</td>
         <td className="px-4 py-3">{num(b.bookedDays, locale)}</td>
@@ -479,7 +486,6 @@ function BookingRow({ m, locale, b, open, onToggle }: { m: AppMessages; locale: 
           {b.refundedH ? <p className="text-xs text-accent-700 dark:text-accent-300">{B.refunded}: {formatSar(b.refundedH, locale)}</p> : null}
         </td>
         <td className="px-4 py-3">{paid ? <Sar h={b.feeH ?? 0} locale={locale} /> : <span className="text-muted">{B.unpaid}</span>}</td>
-        <td className="px-4 py-3"><StatusBadge status={b.status} label={C.bookingStatus[b.status]} /></td>
         <td className="px-4 py-3 text-end">
           <button type="button" onClick={onToggle} aria-expanded={open} className="min-h-10 rounded-full border border-[var(--line)] px-4 text-sm font-medium hover:border-brand-400">{open ? B.hide : B.details}</button>
         </td>
@@ -559,7 +565,7 @@ function Parents({ m, locale }: { m: AppMessages; locale: Locale }) {
             <tbody className="divide-y divide-[var(--line)]">
               {rows.map((p) => (
                 <tr key={p.id}>
-                  <td className="px-4 py-3"><p className="font-medium">{p.name ?? "—"}</p><p className="text-xs text-muted">{p.city ?? ""}{!p.onboarded ? <span className="ms-1 text-accent-700 dark:text-accent-300">· {B.onboarding}</span> : null}</p></td>
+                  <td className="px-4 py-3"><p className="font-medium">{p.name ?? "—"}</p><p className="text-xs text-muted">{valueLabel("city", p.city, locale)}{!p.onboarded ? <span className="ms-1 text-accent-700 dark:text-accent-300">· {B.onboarding}</span> : null}</p></td>
                   <td className="px-4 py-3"><bdi dir="ltr" className="block text-xs">{p.email}</bdi><bdi dir="ltr" className="block text-xs text-muted">{p.phone ? formatSaudiMobile(p.phone) : "—"}{p.phoneVerified ? " ✓" : ""}</bdi></td>
                   <td className="px-4 py-3">{num(p.children, locale)}</td>
                   <td className="px-4 py-3">{num(p.bookings, locale)}{p.activeBookings ? <span className="text-xs text-brand-700 dark:text-brand-300"> ({num(p.activeBookings, locale)} {m.ops.common.bookingStatus.confirmed})</span> : null}</td>
@@ -607,7 +613,7 @@ function Services({ m, locale }: { m: AppMessages; locale: Locale }) {
             <li key={s.id} className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold">{s.name}</p>
+                  <p className="font-semibold">{localized(locale, s.nameAr, s.name)}</p>
                   <p className="text-xs text-muted">
                     {(locale === "ar" ? s.driverNameAr : s.driverNameEn) ?? "—"} · {s.destination ? (locale === "ar" ? s.destination.nameAr : s.destination.nameEn) : ""}
                   </p>
@@ -647,10 +653,12 @@ function Feedback({ m, locale }: { m: AppMessages; locale: Locale }) {
   return (
     <>
       <PageTitle title={B.feedbackTitle} subtitle={B.lowFirst} />
-      <div className="mb-5 grid max-w-md grid-cols-2 gap-3">
+      <div className="mb-5 grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-3">
         <Stat label={B.avg} value={f.data.avg != null ? `${num(f.data.avg, locale)} ★` : "—"} tone="brand" />
         <Stat label={B.count} value={num(f.data.count, locale)} />
+        <Stat label={B.lowCount} value={num(f.data.rows.filter((r) => r.stars <= 2).length, locale)} />
       </div>
+      <TagBreakdown m={m} locale={locale} rows={f.data.rows} />
       {!f.data.rows.length ? <EmptyState text={B.feedbackEmpty} /> : (
         <ul className="space-y-3">
           {f.data.rows.map((r) => (
@@ -667,6 +675,131 @@ function Feedback({ m, locale }: { m: AppMessages; locale: Locale }) {
         </ul>
       )}
     </>
+  );
+}
+
+/**
+ * Families waiting for a route nobody drives yet, and which drivers put their
+ * hand up. The function behind this existed from the start; there was no page,
+ * so the requests sat unread.
+ */
+function RouteRequests({ m, locale }: { m: AppMessages; locale: Locale }) {
+  const B = m.ops.adm2;
+  const R = m.ops.routeReq;
+  const { backend } = useAuth();
+  const list = useLoad<AdminRouteRequest[]>(() => backend.adminRouteRequests(), [backend]);
+  const [q, setQ] = useState("");
+  const [st, setSt] = useState<"open" | "matched" | "closed" | "all">("open");
+  const days = weekdayNames(locale, "short");
+  const rows = (list.data ?? []).filter((r) => {
+    if (st !== "all" && r.status !== st) return false;
+    const needle = q.trim().toLowerCase();
+    if (!needle) return true;
+    return [r.name, r.phone, r.city, r.destination?.nameEn, r.destination?.nameAr, r.note]
+      .filter(Boolean)
+      .some((x) => String(x).toLowerCase().includes(needle));
+  });
+  const counts = (list.data ?? []).reduce<Record<string, number>>((a, r) => ({ ...a, [r.status]: (a[r.status] ?? 0) + 1 }), {});
+  return (
+    <>
+      <PageTitle title={B.routeRequests} subtitle={B.routeRequestsHint} />
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={B.search} aria-label={B.search} className="max-w-xs min-h-11 py-2" />
+        <Select value={st} onChange={(e) => setSt(e.target.value as typeof st)} aria-label={B.allStatuses} className="max-w-[14rem] min-h-11 py-2">
+          <option value="all">{B.allStatuses} ({num(list.data?.length ?? 0, locale)})</option>
+          {(["open", "matched", "closed"] as const).map((k) => (
+            <option key={k} value={k}>{R.statuses[k]} ({num(counts[k] ?? 0, locale)})</option>
+          ))}
+        </Select>
+      </div>
+      <ErrorNote m={m} error={list.error} className="mb-4" />
+      {!list.data ? <LoadingBlocks /> : !rows.length ? <EmptyState text={B.routeRequestsEmpty} /> : (
+        <ul className="grid gap-4 xl:grid-cols-2">
+          {rows.map((r) => (
+            <li key={r.id} className="rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold">{r.destination ? (locale === "ar" ? r.destination.nameAr : r.destination.nameEn) : "—"}</p>
+                  <p className="mt-0.5 text-sm text-muted">
+                    {valueLabel("city", r.city, locale)} · {t(B.childrenN, { n: num(r.children, locale) })}
+                  </p>
+                </div>
+                <StatusBadge
+                  status={r.status === "open" ? "pending" : r.status === "matched" ? "confirmed" : "draft"}
+                  label={R.statuses[r.status]}
+                />
+              </div>
+              <p className="mt-2 text-sm">{r.days.map((d) => days[d]).join(" · ")}</p>
+              <p className="mt-1 text-xs text-muted">
+                {r.name} · <bdi dir="ltr">{formatSaudiMobile(r.phone)}</bdi> · {formatStamp(r.createdAt, locale, false)}
+              </p>
+              {r.note ? <p className="mt-2 text-sm text-muted">“{r.note}”</p> : null}
+              {r.interest.length ? (
+                <div className="mt-3 border-t border-[var(--line)] pt-3">
+                  <p className="text-xs font-semibold text-muted">{t(B.driversInterested, { n: num(r.interest.length, locale) })}</p>
+                  <ul className="mt-1.5 space-y-1 text-sm">
+                    {r.interest.map((i) => (
+                      <li key={i.driverId}>
+                        {(locale === "ar" ? i.nameAr : i.nameEn) ?? "—"}
+                        {i.note ? <span className="text-muted"> — {i.note}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p className="mt-3 border-t border-[var(--line)] pt-3 text-sm text-muted">{B.noDriverYet}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/**
+ * What parents complain about, counted. The ratings page listed every review's
+ * tags but never added them up, so a problem reported twenty times looked no
+ * different from one reported once. Low ratings are counted separately,
+ * because "late" on a five-star review is not the same signal as "late" on a
+ * one-star one.
+ */
+function TagBreakdown({ m, locale, rows }: { m: AppMessages; locale: Locale; rows: AdminFeedback["rows"] }) {
+  const B = m.ops.adm2;
+  const T = m.ops.trip;
+  const tally = new Map<string, { all: number; low: number }>();
+  for (const r of rows) {
+    for (const tag of r.tags) {
+      const cur = tally.get(tag) ?? { all: 0, low: 0 };
+      cur.all += 1;
+      if (r.stars <= 2) cur.low += 1;
+      tally.set(tag, cur);
+    }
+  }
+  const ranked = [...tally.entries()].sort((a, b) => b[1].low - a[1].low || b[1].all - a[1].all).slice(0, 8);
+  if (!ranked.length) return null;
+  const max = Math.max(...ranked.map(([, v]) => v.all));
+  return (
+    <Panel title={B.commonThemes} className="mb-5">
+      <p className="mb-3 text-sm text-muted">{B.commonThemesHint}</p>
+      <ul className="space-y-2">
+        {ranked.map(([tag, v]) => (
+          <li key={tag} className="grid grid-cols-[10rem_1fr_auto] items-center gap-3 text-sm">
+            <span className="truncate font-medium">{(T.rateTags as Record<string, string>)[tag] ?? tag}</span>
+            <span className="h-2.5 overflow-hidden rounded-full bg-[var(--page-subtle)]">
+              <span
+                className={cn("block h-full rounded-full", v.low > 0 ? "bg-red-500" : "bg-brand-500")}
+                style={{ width: `${Math.round((v.all / max) * 100)}%` }}
+              />
+            </span>
+            <span className="tabular-nums text-muted">
+              {num(v.all, locale)}
+              {v.low > 0 ? <span className="ms-1.5 font-semibold text-red-600 dark:text-red-400">({num(v.low, locale)} ★≤2)</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 
@@ -855,7 +988,13 @@ function Settings({ m, locale }: { m: AppMessages; locale: Locale }) {
             for (const k of PCT_KEYS) out[k] = Number(f[k]) / 100;
             for (const k of NUM_KEYS) out[k] = Number(f[k]);
             out.wallet_demo_h = Math.round(Number(f.wallet_demo_h) * 100);
-            out.vat_number = f.vat_number ? String(f.vat_number) : null;
+            const vatRaw = f.vat_number ? String(f.vat_number).trim() : "";
+            if (vatRaw && !validVatNumber(vatRaw)) {
+              setMsg({ tone: "error", text: A.vatNumberInvalid });
+              setBusy(false);
+              return;
+            }
+            out.vat_number = vatRaw || null;
             out.vat_on_fee = !!f.vat_on_fee;
             out.demo_mode = !!f.demo_mode;
             out.holidays = holidays.filter((h) => h.from && h.to);
@@ -869,6 +1008,11 @@ function Settings({ m, locale }: { m: AppMessages; locale: Locale }) {
         }}
         className="space-y-5"
       >
+        {/* Until this is set, every invoice Masar issues is a receipt, not a
+            tax invoice. A reviewer found the field empty with nothing saying so. */}
+        {!f.vat_number || !validVatNumber(String(f.vat_number)) ? (
+          <Alert tone="warning">{A.vatNumberMissing}</Alert>
+        ) : null}
         <Panel>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {PCT_KEYS.map((k) => (
@@ -878,7 +1022,9 @@ function Settings({ m, locale }: { m: AppMessages; locale: Locale }) {
               <Field key={k} label={label(k)}>{(p) => <Input {...p} type="number" dir="ltr" value={String(f[k] ?? "")} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} />}</Field>
             ))}
             <Field label={label("wallet_demo_h")}>{(p) => <Input {...p} type="number" dir="ltr" value={String(f.wallet_demo_h ?? "")} onChange={(e) => setF((x) => ({ ...x, wallet_demo_h: e.target.value }))} />}</Field>
-            <Field label={label("vat_number")}>{(p) => <Input {...p} dir="ltr" value={String(f.vat_number ?? "")} onChange={(e) => setF((x) => ({ ...x, vat_number: e.target.value }))} />}</Field>
+            <Field label={label("vat_number")} hint={A.vatNumberHint} error={f.vat_number && !validVatNumber(String(f.vat_number)) ? A.vatNumberInvalid : undefined}>
+              {(p) => <Input {...p} dir="ltr" inputMode="numeric" maxLength={15} className="rtl:text-right" value={String(f.vat_number ?? "")} onChange={(e) => setF((x) => ({ ...x, vat_number: e.target.value.replace(/\D/g, "").slice(0, 15) }))} />}
+            </Field>
           </div>
           <div className="mt-4 grid gap-x-8 sm:grid-cols-2">
             {(["vat_on_fee", "demo_mode"] as const).map((k) => (

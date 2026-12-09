@@ -112,7 +112,22 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
   const row = s?.pricing.find((p) => p.serviceType === type) ?? null;
   const preview =
     row && settings
-      ? quoteFor(row, { legs, surchargeH: mr?.surchargeH ?? 0, children: Math.max(1, children.length), days: dates.length, attendant, t1Pct: s!.discounts.t1Pct, t2Pct: s!.discounts.t2Pct }, settings)
+      ? quoteFor(
+          row,
+          {
+            legs,
+            surchargeH: mr?.surchargeH ?? 0,
+            children: Math.max(1, children.length),
+            days: dates.length,
+            attendant,
+            t1Pct: s!.discounts.t1Pct,
+            t2Pct: s!.discounts.t2Pct,
+            t1Days: s!.discounts.t1Days,
+            t2Days: s!.discounts.t2Days,
+            siblingPct: s!.discounts.siblingPct ?? 0,
+          },
+          settings,
+        )
       : null;
 
   // Server quote for the review step: the authoritative price
@@ -153,8 +168,28 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
   };
   const legOptions: Legs[] = s.schedule ? ([...(s.schedule.outbound && s.schedule.returnTrip ? ["both"] : []), ...(s.schedule.outbound ? ["outbound"] : []), ...(s.schedule.returnTrip ? ["return"] : [])] as Legs[]) : ["both"];
   const typeOptions = s.pricing.filter((p) => (isExclusive(p.serviceType) ? s.exclusiveEnabled : s.sharedEnabled));
+
+  // Five steps were too many when some of them had nothing to decide. A step
+  // with a single possible answer is answered for the parent and skipped:
+  // fewer taps, nothing hidden. The review shows every choice before sending.
+  const attendantChoice = type === "whole_bus" && !!row?.attendantAvailable;
+  const skipped: Record<number, boolean> = {
+    1: legOptions.length <= 1 && typeOptions.length <= 1 && !attendantChoice,
+    3: (addrs.data?.length ?? 0) === 1,
+  };
+  const visible = STEPS.map((_, i) => i).filter((i) => !skipped[i]);
+  const nextStep = (from: number) => visible.find((i) => i > from) ?? from;
+  const prevStep = (from: number) => [...visible].reverse().find((i) => i < from) ?? from;
   const names = weekdayNames(locale, "short");
   const district = mr?.district ?? null;
+
+  // The address list arrives after the first render, so a step can become
+  // skippable while the parent is standing on it. Move them on rather than
+  // showing a screen with one option and nothing to decide.
+  if (skipped[step]) {
+    const to = nextStep(step);
+    if (to !== step) setStep(to);
+  }
 
   async function send() {
     if (!s || !type || !addressId) return;
@@ -177,15 +212,18 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
 
   return (
     <Frame m={m} locale={locale} title={t(B.title, { name: s.name })}>
-      <ol className="mb-6 grid grid-cols-5 gap-1.5" aria-label={B.title}>
-        {STEPS.map((k, i) => (
+      <ol className="mb-6 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${visible.length}, minmax(0, 1fr))` }} aria-label={B.title}>
+        {visible.map((i) => STEPS[i]).map((k, vi) => {
+          const i = visible[vi];
+          return (
           <li key={k} aria-current={i === step ? "step" : undefined}>
             <button type="button" disabled={i > step && !stepValid.slice(0, i).every(Boolean)} onClick={() => go(i)} className="block w-full text-start disabled:cursor-default">
               <span className={cn("block h-1.5 rounded-full", i <= step ? "bg-brand-500" : "bg-[var(--line)]")} />
               <span className={cn("mt-1.5 block truncate text-[0.7rem]", i === step ? "font-semibold" : "text-muted")}>{B.steps[k]}</span>
             </button>
           </li>
-        ))}
+          );
+        })}
       </ol>
 
       {step === 0 ? (
@@ -387,11 +425,6 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
               <Alert tone="success" className="mt-4">{t(B.pickedUpAround, { time: formatTime(mr.estPickupMin, locale), arrive: formatTime(s.schedule?.arriveMin, locale) })}</Alert>
             ) : null
           ) : null}
-          <div className="mt-5">
-            <Field label={B.noteLabel} hint={B.noteHint}>
-              {(p) => <Textarea {...p} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
-            </Field>
-          </div>
         </section>
       ) : null}
 
@@ -420,6 +453,17 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
                 {quote.estPickupMin != null ? <p className="mt-1">{t(B.pickedUpAround, { time: formatTime(quote.estPickupMin, locale), arrive: formatTime(s.schedule?.arriveMin, locale) })}</p> : null}
                 {quote.outsideRoute ? <p className="mt-1 text-accent-700 dark:text-accent-300">{quote.covered ? t(B.outsideRoute, { km: num(Math.round(quote.pickupDistanceM / 100) / 10, locale) }) : B.notCovered}</p> : null}
               </div>
+              {/* When the parent's own district name is not one Masar holds, a
+                  neighbour is used for pricing. That used to happen silently:
+                  the search said طيبة and the price said حي أحد. */}
+              {district && mr?.districtHow === "nearest" && address?.district && address.district.trim() ? (
+                <Alert tone="info" className="mb-4">
+                  {t(B.districtFallback, {
+                    typed: address.district.trim(),
+                    used: locale === "ar" ? district.nameAr : district.nameEn,
+                  })}
+                </Alert>
+              ) : null}
               <PriceTable
                 m={m}
                 locale={locale}
@@ -434,6 +478,12 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
                 attendantFeeH={quote.attendantFeeH}
                 price={quote.price}
               />
+              {/* The note used to sit on the pickup step, which is skipped when
+                  a parent has only one saved address. It belongs here anyway:
+                  the last screen before the request goes to the driver. */}
+              <Field label={B.noteLabel} hint={B.noteHint}>
+                {(p) => <Textarea {...p} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />}
+              </Field>
               <ul className="space-y-1.5 text-sm text-muted">
                 <li>• {t(B.paySchedule, { h: num(settings!.paymentHoldHours, locale) })}</li>
                 <li>• {t(B.cancelPolicy, { n: num(settings!.cancelNoticeDays, locale) })}</li>
@@ -465,12 +515,12 @@ export function BookingWizard({ locale, m }: { locale: Locale; m: AppMessages })
           </div>
           <div className="flex gap-2">
             {step > 0 ? (
-              <button type="button" onClick={() => go(step - 1)} className="inline-flex min-h-12 items-center gap-1 rounded-full px-4 font-medium text-muted">
+              <button type="button" onClick={() => go(prevStep(step))} className="inline-flex min-h-12 items-center gap-1 rounded-full px-4 font-medium text-muted">
                 <IconChevron width={18} height={18} className="rotate-180 rtl:rotate-0" /> {m.common.back}
               </button>
             ) : null}
             {step < 4 ? (
-              <button type="button" disabled={!stepValid[step]} onClick={() => go(step + 1)} className="min-h-12 rounded-full bg-brand-500 px-6 font-semibold text-white hover:bg-brand-600 disabled:opacity-50">
+              <button type="button" disabled={!stepValid[step]} onClick={() => go(nextStep(step))} className="min-h-12 rounded-full bg-brand-500 px-6 font-semibold text-white hover:bg-brand-600 disabled:opacity-50">
                 {m.common.continue}
               </button>
             ) : (

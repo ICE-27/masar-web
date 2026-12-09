@@ -9,6 +9,7 @@ import type { DocKind, DriverApplication, DriverDoc } from "@/lib/data";
 import { errorText } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
+import { docWhy, isBusOnlyDoc } from "@/components/driver/labels";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -60,6 +61,7 @@ export function DocUpload({
   compact?: boolean;
 }) {
   const U = m.ops.dw.upload;
+  const why = docWhy(m, kind);
   const { backend } = useAuth();
   const id = useId();
   const camRef = useRef<HTMLInputElement>(null);
@@ -134,7 +136,10 @@ export function DocUpload({
     <div className={cn("rounded-2xl border bg-[var(--card)] p-4", status === "rejected" ? "border-red-300 dark:border-red-900" : "border-[var(--line)]")}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p id={`${id}-l`} className="text-sm font-semibold">{label}</p>
+          <p id={`${id}-l`} className="text-sm font-semibold">
+            {label}
+            {isBusOnlyDoc(kind) ? <span className="ms-2 rounded-full bg-[var(--page-subtle)] px-2 py-0.5 align-middle text-[0.65rem] font-medium text-muted">{U.busOnly}</span> : null}
+          </p>
           {tip && !compact ? <p className="mt-0.5 text-xs text-muted">{tip}</p> : null}
         </div>
         {status ? (
@@ -159,6 +164,18 @@ export function DocUpload({
         <p className="mt-2 flex items-start gap-1.5 text-xs font-medium text-red-700 dark:text-red-300">
           <IconAlert width={14} height={14} className="mt-0.5 shrink-0" /> {doc.rejectReason}
         </p>
+      ) : null}
+
+      {/* Drivers asked why the police certificate, the first-aid certificate
+          and passenger insurance were needed. The answer is here, folded away
+          so it does not crowd the upload. */}
+      {!compact && why ? (
+        <details className="group mt-2">
+          <summary className="cursor-pointer list-none text-xs font-medium text-brand-700 hover:underline dark:text-brand-300">
+            {m.ops.dw.whyTitle}
+          </summary>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted">{why}</p>
+        </details>
       ) : null}
 
       {needsExpiry ? (

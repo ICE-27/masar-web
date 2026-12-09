@@ -10,9 +10,10 @@ import { Countdown, EmptyState, ErrorNote, KeyRow, LoadingBlocks, PageTitle, Pan
 import { PriceTable } from "@/components/ops/price-table";
 import { ButtonLink, cn } from "@/components/ui";
 import type { Booking, BookingCard, CancelPreview, Wallet } from "@/lib/data";
-import { formatDate, formatTime, riyadhToday, riyadhDay, formatStamp } from "@/lib/domain/dates";
+import { formatDate, formatTime, riyadhToday, riyadhDay, formatStamp, type IsoDate } from "@/lib/domain/dates";
 import { formatSar } from "@/lib/domain/money";
-import { errorText, num, t } from "@/lib/format";
+import { errorText, num, t, yearText } from "@/lib/format";
+import { valueLabel } from "@/components/driver/labels";
 import { href, type Locale } from "@/lib/i18n";
 import type { AppMessages } from "@/lib/messages/app.en";
 import { useQueryParam } from "@/lib/nav";
@@ -129,6 +130,87 @@ function StageTrack({ m, locale, bk }: { m: AppMessages; locale: Locale; bk: Boo
   );
 }
 
+/**
+ * One day of a booking. For a confirmed day still to come, tapping it tells
+ * the driver the child is not travelling — and tapping again puts it back.
+ *
+ * No money moves: the seat stays held and the driver is still paid, because
+ * they planned the route around that child. What is refundable, and when, is a
+ * policy decision rather than a technical one.
+ */
+function DayChip({
+  m,
+  locale,
+  bookingId,
+  date,
+  state,
+  canChange,
+  onChanged,
+}: {
+  m: AppMessages;
+  locale: Locale;
+  bookingId: string;
+  date: IsoDate;
+  state: Booking["dates"][number]["state"];
+  canChange: boolean;
+  onChanged: (b: Booking) => void;
+}) {
+  const C = m.ops.common;
+  const K = m.ops.bk;
+  const { backend } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const absent = state === "absent";
+
+  const className = cn(
+    "rounded-lg px-2 py-1 text-xs transition-colors",
+    absent
+      ? "bg-accent-100 font-medium text-accent-800 line-through dark:bg-accent-700/30 dark:text-accent-100"
+      : state === "scheduled"
+        ? "bg-brand-50 font-medium text-brand-700 dark:bg-brand-900/40 dark:text-brand-200"
+        : state === "driver_unavailable"
+          ? "bg-accent-50 text-accent-700 line-through dark:bg-accent-700/20"
+          : "bg-[var(--page-subtle)] text-muted line-through",
+    canChange && "cursor-pointer hover:ring-2 hover:ring-brand-400",
+    busy && "opacity-50",
+  );
+
+  if (!canChange) {
+    return (
+      <span title={C.dateStates[state]} className={cn(className, state === "scheduled" && "bg-[var(--page-subtle)] text-muted")}>
+        {formatDate(date, locale, "weekday")}
+      </span>
+    );
+  }
+
+  return (
+    <span className="inline-flex flex-col items-start">
+      <button
+        type="button"
+        disabled={busy}
+        aria-pressed={absent}
+        title={absent ? K.markPresent : K.markAbsent}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            onChanged(await backend.setAbsent(bookingId, date, !absent));
+          } catch (e) {
+            setError(errorText(m, e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+        className={className}
+      >
+        {formatDate(date, locale, "weekday")}
+        {absent ? <span className="ms-1" aria-hidden>✕</span> : null}
+      </button>
+      {error ? <span role="alert" className="mt-0.5 text-[0.65rem] text-red-600">{error}</span> : null}
+    </span>
+  );
+}
+
 export function BookingDetailSection({ m, locale }: { m: AppMessages; locale: Locale }) {
   const K = m.ops.bk;
   const C = m.ops.common;
@@ -218,28 +300,26 @@ export function BookingDetailSection({ m, locale }: { m: AppMessages; locale: Lo
           ) : null}
 
           <Panel title={K.calendar}>
+            {/* Tapping a day still to come marks the child absent, so the
+                driver does not wait at the door. A parent whose child was ill
+                previously had to telephone. */}
+            {bk.status === "confirmed" ? <p className="mb-3 text-sm text-muted">{K.absentHint}</p> : null}
             <div className="flex flex-wrap gap-1.5">
               {bk.dates.map((d) => (
-                <span
+                <DayChip
                   key={d.date}
-                  title={C.dateStates[d.state]}
-                  className={cn(
-                    "rounded-lg px-2 py-1 text-xs",
-                    d.state === "scheduled"
-                      ? d.date <= today
-                        ? "bg-[var(--page-subtle)] text-muted"
-                        : "bg-brand-50 font-medium text-brand-700 dark:bg-brand-900/40 dark:text-brand-200"
-                      : d.state === "driver_unavailable"
-                        ? "bg-accent-50 text-accent-700 line-through dark:bg-accent-700/20"
-                        : "bg-[var(--page-subtle)] text-muted line-through",
-                  )}
-                >
-                  {formatDate(d.date, locale, "weekday")}
-                </span>
+                  m={m}
+                  locale={locale}
+                  bookingId={bk.id}
+                  date={d.date}
+                  state={d.state}
+                  canChange={bk.status === "confirmed" && d.date > today && (d.state === "scheduled" || d.state === "absent")}
+                  onChanged={(next) => b.setData(next)}
+                />
               ))}
             </div>
             <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
-              {(["scheduled", "cancelled", "driver_unavailable"] as const).map((st) => (
+              {(["scheduled", "absent", "cancelled", "driver_unavailable"] as const).map((st) => (
                 <span key={st}>{C.dateStates[st]}: {num(bk.dates.filter((d) => d.state === st).length, locale)}</span>
               ))}
             </div>
@@ -249,7 +329,7 @@ export function BookingDetailSection({ m, locale }: { m: AppMessages; locale: Lo
             <p className="font-semibold">{driver}</p>
             {v ? (
               <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-                {[v.make, v.model, v.year, v.color].filter(Boolean).join(" · ")}
+                {[v.make, v.model, yearText(v.year, locale), v.color ? valueLabel("color", v.color, locale) : null].filter(Boolean).join(" · ")}
                 {v.plateDigits ? <PlatePreview digits={v.plateDigits} letters={v.plateLetters ?? ""} size="sm" /> : null}
               </p>
             ) : null}

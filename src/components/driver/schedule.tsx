@@ -15,21 +15,33 @@ import type { AppMessages } from "@/lib/messages/app.en";
 import { ConflictDialog, conflictFrom } from "./conflict-dialog";
 import { HoursEditor, hoursProblems } from "./hours-editor";
 
-export function ScheduleSection({ m, locale }: { m: AppMessages; locale: Locale }) {
-  const S = m.ops.sch;
+/**
+ * Hours, days off and the per-date calendar. Drivers told us a separate
+ * "Schedule" page next to "Services" read as the same thing twice, so these
+ * panels now live under a tab on the Services page and this component carries
+ * no page title of its own.
+ */
+export function AvailabilityPanels({ m, locale }: { m: AppMessages; locale: Locale }) {
   const { backend } = useAuth();
   const app = useLoad(() => backend.driverApplication(), [backend]);
   if (app.error) return <ErrorNote m={m} error={app.error} />;
   if (!app.data) return <LoadingBlocks />;
   const approved = app.data.driver.status === "approved";
   return (
+    <div className="space-y-6">
+      <HoursPanel m={m} locale={locale} initial={app.data.hours} future={app.data.futureHours} approved={approved} onSaved={app.reload} />
+      {approved ? <DaysOffPanel m={m} locale={locale} /> : null}
+      {approved ? <CalendarPanel m={m} locale={locale} /> : null}
+    </div>
+  );
+}
+
+export function ScheduleSection({ m, locale }: { m: AppMessages; locale: Locale }) {
+  const S = m.ops.sch;
+  return (
     <>
       <PageTitle title={S.title} subtitle={S.subtitle} />
-      <div className="space-y-6">
-        <HoursPanel m={m} locale={locale} initial={app.data.hours} future={app.data.futureHours} approved={approved} onSaved={app.reload} />
-        {approved ? <DaysOffPanel m={m} locale={locale} /> : null}
-        {approved ? <CalendarPanel m={m} locale={locale} /> : null}
-      </div>
+      <AvailabilityPanels m={m} locale={locale} />
     </>
   );
 }

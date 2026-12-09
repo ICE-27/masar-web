@@ -46,3 +46,28 @@ export function errorText(
 export function num(n: number, locale: "ar" | "en"): string {
   return new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-arab" : "en-US", { useGrouping: false }).format(n);
 }
+
+/**
+ * A field that may be written in either language. Prefers the page's own
+ * language and falls back to whatever is there, so a route named only in
+ * English still shows on the Arabic page rather than showing nothing.
+ *
+ * A reviewer found route names, driver bios, the car colour and the year all
+ * reading in English on the Arabic page, which "breaks the feeling that this
+ * is a Saudi product".
+ */
+export function localized(locale: "ar" | "en", ar: string | null | undefined, en: string | null | undefined): string {
+  const a = (ar ?? "").trim();
+  const e = (en ?? "").trim();
+  return locale === "ar" ? a || e : e || a;
+}
+
+/**
+ * A model year, in the page's digits and without a thousands separator.
+ * num(2022) in Arabic gives ٢٬٠٢٢, which reads as a quantity rather than a
+ * year — a reviewer picked this out alongside the untranslated car colour.
+ */
+export function yearText(year: number | null | undefined, locale: "ar" | "en"): string {
+  if (year === null || year === undefined) return "";
+  return num(year, locale).replace(/[٬, \s]/g, "");
+}

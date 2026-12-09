@@ -56,7 +56,16 @@ export function InvoicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
             </div>
             <div className="text-end">
               <h1 className="text-2xl font-bold">{credit ? I.creditTitle : I.title}</h1>
-              <p className="text-sm text-slate-500">{credit ? "Credit note · إشعار دائن" : "Tax invoice · فاتورة ضريبية"}</p>
+              {/* Calling this a tax invoice without a VAT registration number
+                  would be a false claim, so it only says so once the number is
+                  set. A reviewer found the field empty. */}
+              <p className="text-sm text-slate-500">
+                {credit
+                  ? "Credit note · إشعار دائن"
+                  : d.vatNumber
+                    ? "Tax invoice · فاتورة ضريبية"
+                    : "Receipt · إيصال"}
+              </p>
             </div>
           </header>
 
@@ -72,7 +81,7 @@ export function InvoicePage({ locale, m }: { locale: Locale; m: AppMessages }) {
             <div>
               <dt className="text-slate-500">{I.seller}</dt>
               <dd>Masar | مسار</dd>
-              <dd className="text-slate-500">{I.vatNo}: {d.vatNumber ? <bdi dir="ltr">{d.vatNumber}</bdi> : I.vatPending}</dd>
+              <dd className="text-slate-500">{d.vatNumber ? <>{I.vatNo}: <bdi dir="ltr">{d.vatNumber}</bdi></> : I.notTaxInvoice}</dd>
             </div>
             <div>
               <dt className="text-slate-500">{I.buyer}</dt>
